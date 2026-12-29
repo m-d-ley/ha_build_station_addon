@@ -60,6 +60,7 @@ Voraussetzungen: Home Assistant OS oder Supervised (Supervisor nötig), Architek
 | `enable_native_builder` | `an` | Builder im Add-on-Container erlauben |
 | `docker_bin`, `git_bin` | `docker`, `git` | abweichende Binärpfade |
 | `flash_enabled` | `an` | Flashen global erlauben |
+| `auto_install_flash_tools` | `an` | esptool beim Start automatisch nach `/data/pylibs` installieren, wenn es fehlt |
 | `default_baud` | `460800` | Standard-Baudrate |
 | `log_level` | `info` | Log-Granularität |
 
@@ -200,6 +201,20 @@ build_station/
 ## Fehlersuche
 
 **„esptool nicht verfügbar"**
+
+Ab 1.0.4 installiert das Add-on esptool beim Start selbst nach, wenn es im Image fehlt. Im Log steht
+dann `esptool fehlt – automatische Nachinstallation nach /data/pylibs gestartet` und kurz darauf
+`esptool-Installation: success (ok)`. Danach zeigt die Fußzeile den gefundenen Pfad. Schlägt es fehl
+(`installation: failed`), steht die pip-Ausgabe im Banner unter „Ausgabe der Installation" – meist
+fehlt dem Container der Netzzugang zu PyPI. Abschalten lässt sich das über
+`auto_install_flash_tools: false`.
+
+Warum das nötig sein kann: Der Image-Build installiert esptool zwar nach `/opt/flashtools`, aber
+dieser Schritt ist bewusst **nicht build-kritisch**. Ohne PyPI-Zugang während des Builds entsteht
+eine Warnung im Build-Log (`==> WARNUNG: Flash-Werkzeuge nicht installiert` plus „pip sagt: …"), das
+Image ist trotzdem lauffähig; die Nachinstallation zur Laufzeit übernimmt dann den Rest.
+
+**„esptool nicht verfügbar" (ältere Versionen)**
 
 Ab Version 1.0.2 liegt esptool in `/opt/flashtools` (eingebunden über `PYTHONPATH`). Die App sucht
 zuerst `/opt/flashtools/bin/esptool`, dann ein `esptool`-Binary im PATH und erst zuletzt

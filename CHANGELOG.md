@@ -4,7 +4,31 @@ Alle nennenswerten Änderungen an diesem Add-on. Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
-## [1.0.3] - 2026-12-29
+## [1.0.4] - 2026-12-29
+
+### Behoben
+
+- **esptool blieb trotz 1.0.3 unauffindbar.** Das Log zeigt, dass der Build die Warnung genommen
+  hat: pip erreichte im Build kein PyPI. Der Build ist damit korrekt durchgelaufen – aber das
+  Werkzeug fehlte weiter, und der Knopf in der Fußzeile war auf dem Telefon kaum zu finden.
+- **Das Add-on installiert esptool jetzt beim Start selbst nach**, wenn es fehlt (Ziel
+  `/data/pylibs`, bleibt bei Updates erhalten). Neue Option `auto_install_flash_tools` (Standard
+  `an`) schaltet das ab. Läuft eine Installation, erkennt die Oberfläche sie beim Laden und pollt
+  automatisch weiter.
+- **`ConnectionResetError`-Tracebacks im Log entfernt.** Der Ingress-Proxy schließt Keep-alive-
+  Verbindungen; der `http.server` protokollierte das als Ausnahme. Verbindungsabbrüche werden nun
+  still beendet – die Meldungen waren unkritisch, verdeckten aber echte Fehler.
+- **Der Build nennt die Ursache.** Die pip-Ausgabe wird pro Versuch in eine Datei geschrieben und
+  bei Fehlschlag auszugsweise ausgegeben („pip sagt: …"). Bisher war nur die Warnung zu sehen.
+
+### Geändert
+
+- Der Installationsknopf steht jetzt im Banner oben (statt nur in der Fußzeile), mit Fortschritt,
+  Fehlertext und aufklappbarer pip-Ausgabe.
+- Ohne Netzzugang bricht die Nachinstallation jetzt nach rund einer Minute ab (`--timeout 20`,
+  `--retries 2`) statt bis zu zehn Minuten zu warten.
+
+## ## [1.0.3] - 2026-12-29
 
 ### Behoben
 
