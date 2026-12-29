@@ -56,13 +56,19 @@ def install_commands(settings: Settings, target: str) -> list[list[str]]:
         "install",
         "--no-cache-dir",
         "--no-warn-script-location",
+        "--disable-pip-version-check",
+        "--timeout",
+        "20",
+        "--retries",
+        "2",
         "--upgrade",
         "--target",
         target,
         "esptool",
         "pyserial",
     ]
-    wheels_first = [*common[:6], "--only-binary=:all:", *common[6:]]
+    split = common.index("--disable-pip-version-check") + 1
+    wheels_first = [*common[:split], "--only-binary=:all:", *common[split:]]
     return [wheels_first, common]
 
 
@@ -208,6 +214,10 @@ class Api:
         return str(Path(self.settings.data_dir) / "pylibs")
 
     def start_esptool_install(self, *, query, body) -> tuple[int, Any]:
+        return 202, {"install": self.begin_install()}
+
+    def begin_install(self) -> dict[str, Any]:
+        """Installation starten (auch beim Start der App nutzbar)."""
         if self._install_thread is not None and self._install_thread.is_alive():
             raise ApiError(409, "Installation läuft bereits.")
 
@@ -217,6 +227,7 @@ class Api:
             "log": "",
             "error": None,
             "target": target,
+            "mode": None,
         }
         self._install_thread = threading.Thread(
             target=self._run_esptool_install,
@@ -225,7 +236,7 @@ class Api:
             daemon=True,
         )
         self._install_thread.start()
-        return 202, {"install": self._install_state}
+        return self._install_state
 
     def esptool_install_state(self, *, query, body) -> tuple[int, Any]:
         return 200, {"install": self._install_state, "tools": self._tools()}
@@ -239,7 +250,7 @@ class Api:
         mode = None
         for attempt, args in enumerate(install_commands(self.settings, target), start=1):
             try:
-                returncode = runner.run(args, timeout=600)
+                returncode = runner.run(args, timeout=300)
             except Exception as err:  # noqa: BLE001 - nächster Versuch
                 error = f"Versuch {attempt}: {err}"
                 continue
@@ -407,6 +418,19 @@ def make_handler(api: Api) -> type[BaseHTTPRequestHandler]:
             self._handle("GET", send_body=False)
 
         # ------------------------------------------------------------- Intern
+        def handle(self) -> None:
+            """Abgebrochene Verbindungen (Ingress, Browser-Tab) sind normal."""
+            try:
+                super().handle()
+            except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
+                self.close_connection = True
+
+        def handle_one_request(self) -> None:
+            try:
+                super().handle_one_request()
+            except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
+                self.close_connection = True
+
         def log_message(self, fmt: str, *args: Any) -> None:
             _LOGGER.debug("%s - %s", self.address_string(), fmt % args)
 
@@ -566,6 +590,15 @@ def main() -> int:
         " ".join(esptool) if esptool else "esptool NICHT gefunden (eigenes Kommando nötig)",
     )
     _LOGGER.debug("Flash-Diagnose: %s", esptool_diagnostics(settings))
+    if esptool is None and settings.auto_install_flash_tools:
+        try:
+            state = api.begin_install()
+            _LOGGER.info(
+                "esptool fehlt – automatische Nachinstallation nach %s gestartet",
+                state.get("target"),
+            )
+        except ApiError as err:  # pragma: no cover - nur bei parallelem Start
+            _LOGGER.debug("Automatische Installation nicht gestartet: %s", err)
     _LOGGER.info(
         "%s %s läuft auf Port %s (Ausgabe: %s)",
         APP_NAME,

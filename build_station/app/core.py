@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 APP_NAME = "Build Station"
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 
 SOURCE_TYPES = ("git", "archive", "local")
 BUILDERS = ("native", "docker")
@@ -41,6 +41,7 @@ ENV_OVERRIDES = {
     "BUILD_STATION_DEFAULT_TIMEOUT": "default_timeout",
     "BUILD_STATION_DEFAULT_BAUD": "default_baud",
     "BUILD_STATION_FLASH_ENABLED": "flash_enabled",
+    "BUILD_STATION_AUTO_INSTALL_FLASH_TOOLS": "auto_install_flash_tools",
     "BUILD_STATION_DOCKER_BIN": "docker_bin",
     "BUILD_STATION_GIT_BIN": "git_bin",
     "BUILD_STATION_INGRESS_PORT": "ingress_port",
@@ -93,6 +94,7 @@ class Settings:
     docker_bin: str = "docker"
     git_bin: str = "git"
     flash_enabled: bool = True
+    auto_install_flash_tools: bool = True
     default_baud: int = 460800
     port_globs: tuple[str, ...] = ("/dev/ttyUSB*", "/dev/ttyACM*")
     flash_tool_paths: tuple[str, ...] = ("/opt/flashtools",)
@@ -138,6 +140,9 @@ class Settings:
             docker_bin=str(raw.get("docker_bin") or "docker"),
             git_bin=str(raw.get("git_bin") or "git"),
             flash_enabled=_as_bool(raw.get("flash_enabled"), True),
+            auto_install_flash_tools=_as_bool(
+                raw.get("auto_install_flash_tools"), True
+            ),
             default_baud=_as_int(
                 raw.get("default_baud"), 460800, minimum=9600, maximum=2_000_000
             ),
@@ -164,6 +169,7 @@ class Settings:
             "docker_bin": self.docker_bin,
             "git_bin": self.git_bin,
             "flash_enabled": self.flash_enabled,
+            "auto_install_flash_tools": self.auto_install_flash_tools,
             "default_baud": self.default_baud,
             "port_globs": list(self.port_globs),
             "flash_tool_paths": list(self.flash_tool_paths),
