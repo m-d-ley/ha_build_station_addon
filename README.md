@@ -1,6 +1,5 @@
 # Build Station – Home Assistant Add-on
 
-![Lint und Tests](https://github.com/m-d-ley/ha_build_station_addon/actions/workflows/lint.yml/badge.svg)
 ![Lizenz](https://img.shields.io/badge/Lizenz-MIT-green)
 ![Add-on](https://img.shields.io/badge/Home%20Assistant-Add--on-41BDF5)
 
@@ -35,6 +34,7 @@ flowchart LR
 | **Builder** | `native` (Toolchain im Add-on-Container) oder `docker` (Fremdcontainer über die Docker-API) |
 | **Steuerung** | Weboberfläche über Ingress: Jobs anlegen, starten, Live-Log, Abbrechen, Verlauf |
 | **Ergebnis** | pro Lauf `artifacts/`, `build.log`, `meta.json` unter `/share/build_station` |
+| **Werkzeuge** | PlatformIO (`pio`), git, Node.js, gcc/g++, Docker-CLI; fehlende Werkzeuge lassen sich in der Oberfläche nachinstallieren |
 | **Flashen** | esptool (ESP32/ESP8266) oder frei konfigurierbarer Befehl, mit Port-Wahl, Offset, Baudrate, optionalem Erase und Fortschrittsbalken |
 | **Automatik** | Flash direkt nach dem Build (pro Job oder einmalig per Klick) |
 | **Aufräumen** | konfigurierbare Anzahl aufbewahrter Läufe je Job |
@@ -198,7 +198,33 @@ build_station/
     └── static/          # Oberfläche (Vanilla JS, kein Build-Schritt)
 ```
 
+## Build-Befehl
+
+Das Feld ist vorbelegt mit
+
+```
+pio run && cp .pio/build/*/firmware.bin "$OUT/"
+```
+
+und lässt sich über die Vorlagen-Knöpfe umstellen (PlatformIO, arduino-cli, CMake/Make, npm) oder
+frei überschreiben. Ein leerer Befehl fällt auf diesen Standard zurück.
+
+Verfügbare Platzhalter: `$SRC` (Projektordner), `$OUT` (Zielordner für Artefakte, im Container `/src`
+und `/out`). Alles, was in `$OUT` landet, wird gespeichert und kann geflasht werden.
+
 ## Fehlersuche
+
+**„`pio: command not found`"**
+
+PlatformIO liegt ab 1.0.5 unter `/opt/pio` und ist als `pio` verlinkt. Fehlt es trotzdem (etwa weil der
+Build kein PyPI erreicht hat), steht im Banner oben „PlatformIO fehlt“ mit einem Knopf – die
+Installation landet in `/data/pylibs` und bleibt bei Updates erhalten. Beim Start versucht das Add-on
+das automatisch (`auto_install_flash_tools`).
+
+Wichtig für eigene Befehle: Das Add-on legt `/opt/flashtools/bin`, `/opt/pio/bin` und
+`/data/pylibs/bin` vorne auf den `PATH` und die Verzeichnisse auf den `PYTHONPATH`. Ein Befehl wie
+`pio run` funktioniert deshalb ohne Pfadangabe. Plattformen und Toolchains landen in
+`/data/platformio` (`PLATFORMIO_CORE_DIR`) und werden nicht bei jedem Lauf neu geladen.
 
 **„esptool nicht verfügbar"**
 

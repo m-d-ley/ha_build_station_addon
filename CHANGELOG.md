@@ -4,6 +4,35 @@ Alle nennenswerten Änderungen an diesem Add-on. Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.5] - 2026-12-29
+
+### Behoben
+
+- **`pio: command not found`.** PlatformIO war im Image nicht enthalten. Es wird jetzt mit
+  installiert (`/opt/pio`, `pio` zusätzlich nach `/usr/local/bin` verlinkt) und ist damit sofort
+  nutzbar. Schlägt die Installation fehl, lässt es sich wie esptool über den Banner nachinstallieren.
+- **Der Build-Befehl war ein Pflichtfeld ohne Vorschlag.** Er ist jetzt vorbelegt
+  (`pio run && cp .pio/build/*/firmware.bin "$OUT/"`) und über Vorlagen-Knöpfe
+  (PlatformIO, arduino-cli, CMake/Make, npm) austauschbar. Ein leerer Befehl fällt auf den
+  Standard zurück, statt mit einem Fehler abzubrechen.
+- **`badge.svg` fehlte.** Die README verwies auf das Workflow-Badge eines GitHub-Repos, das es noch
+  nicht gibt – im Add-on-Tab erschien ein kaputtes Bild. Der Verweis ist entfernt.
+
+### Hinzugefügt
+
+- Werkzeug-Verzeichnisse (`/opt/flashtools`, `/opt/pio`, `/data/pylibs`) liegen bei Builds vorne im
+  `PATH` und im `PYTHONPATH`; nachinstallierte CLIs werden damit auch in `bash -lc` gefunden.
+- `PLATFORMIO_CORE_DIR=/data/platformio`: Plattformen und Toolchains werden einmal geladen und
+  bleiben über Neustarts und Updates erhalten.
+- `tests/test_toolchain.py` baut mit einem Platzhalter-`pio` einen echten Lauf und prüft PATH,
+  `PYTHONPATH`, PlatformIO-Cache, Standard-Befehl und das abgelegte `firmware.bin`.
+
+### Geändert
+
+- Die Nachinstallation ist jetzt für mehrere Werkzeuge ausgelegt (`/api/tools/<werkzeug>/install`):
+  `esptool` und `platformio`. Beim Start werden alle fehlenden Werkzeuge automatisch nachgezogen,
+  solange `auto_install_flash_tools` aktiv ist.
+
 ## [1.0.4] - 2026-12-29
 
 ### Behoben
