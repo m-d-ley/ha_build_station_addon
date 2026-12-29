@@ -1,4 +1,10 @@
-FROM alpine:3.20
+# Basis ist bewusst Debian, nicht Alpine: PlatformIO lädt seine Toolchains
+# (xtensa-esp32-elf-g++, tool-esptool) als glibc-Binaries herunter. Auf musl
+# fehlt deren Loader – die Shell meldet dann "not found" (Error 127), obwohl
+# die Dateien da sind. Debian liefert glibc und damit lauffähige Toolchains.
+FROM docker:27-cli AS dockercli
+
+FROM python:3.12-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -7,32 +13,36 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/opt/flashtools:/opt/pio \
     PLATFORMIO_CORE_DIR=/data/platformio
 
-# Werkzeuge für native Builds (git, node, C/C++), Docker-CLI für den Container-Builder
-RUN apk add --no-cache \
-        python3 \
-        py3-pip \
+# Werkzeuge für native Builds (git, Node.js, C/C++) und zum Entpacken der
+# PlatformIO-Pakete. Docker-CLI kommt als statisches Binary aus dem offiziellen
+# Image – kein Repository-Schlüssel, keine Extra-Installation.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
         git \
         bash \
-        docker-cli \
-        nodejs \
-        npm \
+        ca-certificates \
+        tzdata \
         make \
         gcc \
         g++ \
-        musl-dev \
-        python3-dev \
-        libffi-dev \
-        openssl-dev \
-        ca-certificates \
-        tzdata
+        nodejs \
+        npm \
+        tar \
+        xz-utils \
+        unzip \
+        bzip2 \
+    && rm -rf /var/lib/apt/lists/*
 
-# Flash-Werkzeuge (esptool, pyserial) landen in /opt/flashtools und werden per
-# PYTHONPATH eingebunden (kein PEP-668-Problem, unabhängig von site-packages).
+COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
+
+# Flash-Werkzeuge (esptool, pyserial) landen in /opt/flashtools, PlatformIO in
+# /opt/pio – beide per PYTHONPATH eingebunden (kein PEP-668-Problem, unabhängig
+# von site-packages).
 #
-# Wichtig: Dieser Schritt ist NICHT build-kritisch. Schlägt die Installation
-# fehl (kein Netz, Architektur ohne Wheel, kein Compiler), entsteht trotzdem ein
-# lauffähiges Image – esptool lässt sich dann in der Oberfläche nachinstallieren
-# (Knopf in der Fußzeile, Ziel /data/pylibs, bleibt bei Updates erhalten).
+# Wichtig: Diese Schritte sind NICHT build-kritisch. Schlägt eine Installation
+# fehl (kein Netz, Architektur ohne Wheel), entsteht trotzdem ein lauffähiges
+# Image – beide Werkzeuge lassen sich in der Oberfläche nachinstallieren
+# (Banner, Ziel /data/pylibs, bleibt bei Updates erhalten).
 #
 # Erst Wheels versuchen (schnell, kein Compiler), dann Quelltext, dann Warnung.
 # Notausgang: --build-arg INSTALL_FLASH_TOOLS=0
@@ -92,7 +102,8 @@ RUN set -eux; \
         || echo "==> esptool NICHT importierbar (Nachinstallation moeglich)"; \
     ls -la /opt/flashtools/bin || true; \
     (command -v pio >/dev/null 2>&1 && echo "==> pio: $(command -v pio)") \
-        || echo "==> pio NICHT gefunden (Nachinstallation ueber die Oberflaeche)"
+        || echo "==> pio NICHT gefunden (Nachinstallation ueber die Oberflaeche)"; \
+    echo "==> libc: $(ldd --version 2>&1 | head -n 1)"
 
 WORKDIR /app
 COPY app /app/app
