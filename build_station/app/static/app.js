@@ -158,7 +158,9 @@ function renderBanner() {
     if (!state.tools.git) notes.push("git fehlt im Container – Git-Quellen funktionieren nicht.");
     if (!state.tools.docker) notes.push("Docker-CLI fehlt – der Docker-Builder steht nicht bereit.");
     if (state.settings && state.settings.flash_enabled && !state.tools.esptool) {
-      notes.push("esptool fehlt – Flashen nur über ein eigenes Flash-Kommando möglich.");
+      notes.push(
+        "esptool nicht verfügbar – Add-on neu bauen/aktualisieren oder ein eigenes Flash-Kommando im Job hinterlegen."
+      );
     }
     if (!state.tools.serial_ports.length) {
       notes.push("Kein serielles Gerät gefunden (USB-Kabel/Adapter prüfen).");
@@ -179,7 +181,7 @@ function renderTools() {
   $("foot-tools").textContent =
     `Ablage: ${state.settings.output_dir} · Ports: ${ports} · ` +
     `git ${state.tools.git ? "ok" : "fehlt"} · docker ${state.tools.docker ? "ok" : "fehlt"} · ` +
-    `esptool ${state.tools.esptool ? "ok" : "fehlt"}`;
+    `esptool ${state.tools.esptool_command || "nicht verfügbar"}`;
 }
 
 function renderList() {
