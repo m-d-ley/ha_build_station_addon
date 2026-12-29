@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 APP_NAME = "Build Station"
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 
 SOURCE_TYPES = ("git", "archive", "local")
 BUILDERS = ("native", "docker")
@@ -36,6 +36,7 @@ ENV_OVERRIDES = {
     "BUILD_STATION_WORKSPACE_DIR": "workspace_dir",
     "BUILD_STATION_PORT_GLOBS": "port_globs",
     "BUILD_STATION_ESPTOOL_MODULE": "esptool_module",
+    "BUILD_STATION_FLASH_TOOL_PATHS": "flash_tool_paths",
     "BUILD_STATION_MAX_CONCURRENT": "max_concurrent",
     "BUILD_STATION_DEFAULT_TIMEOUT": "default_timeout",
     "BUILD_STATION_DEFAULT_BAUD": "default_baud",
@@ -94,6 +95,7 @@ class Settings:
     flash_enabled: bool = True
     default_baud: int = 460800
     port_globs: tuple[str, ...] = ("/dev/ttyUSB*", "/dev/ttyACM*")
+    flash_tool_paths: tuple[str, ...] = ("/opt/flashtools",)
     esptool_module: str = "esptool"
     log_level: str = "info"
     ingress_port: int = 8099
@@ -104,6 +106,16 @@ class Settings:
         data_dir = Path(str(raw.get("data_dir") or "/data"))
         output_dir = Path(str(raw.get("output_dir") or "/share/build_station"))
         workspace_dir = Path(str(raw.get("workspace_dir") or data_dir / "workspace"))
+
+        tool_paths = raw.get("flash_tool_paths")
+        if isinstance(tool_paths, str):
+            flash_tool_paths = tuple(
+                part.strip() for part in tool_paths.split(",") if part.strip()
+            )
+        elif isinstance(tool_paths, (list, tuple)) and tool_paths:
+            flash_tool_paths = tuple(str(item) for item in tool_paths)
+        else:
+            flash_tool_paths = ("/opt/flashtools",)
 
         globs = raw.get("port_globs")
         if isinstance(globs, str):
@@ -130,6 +142,7 @@ class Settings:
                 raw.get("default_baud"), 460800, minimum=9600, maximum=2_000_000
             ),
             port_globs=port_globs,
+            flash_tool_paths=flash_tool_paths,
             esptool_module=str(raw.get("esptool_module") or "esptool"),
             log_level=str(raw.get("log_level") or "info"),
             ingress_port=_as_int(raw.get("ingress_port"), 8099, minimum=1, maximum=65535),
@@ -153,6 +166,7 @@ class Settings:
             "flash_enabled": self.flash_enabled,
             "default_baud": self.default_baud,
             "port_globs": list(self.port_globs),
+            "flash_tool_paths": list(self.flash_tool_paths),
             "esptool_module": self.esptool_module,
             "log_level": self.log_level,
             "ingress_port": self.ingress_port,

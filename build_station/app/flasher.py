@@ -79,20 +79,73 @@ class FlashJob:
         }
 
 
+def _esptool_names(settings: Settings) -> tuple[str, ...]:
+    module = settings.esptool_module
+    return (module, f"{module}.py", "esptool", "esptool.py")
+
+
+def _module_has_main(module: str) -> bool:
+    """``python -m <modul>`` funktioniert nur mit einem ``__main__``-Modul."""
+    try:
+        return importlib.util.find_spec(f"{module}.__main__") is not None
+    except (ImportError, ModuleNotFoundError, ValueError):
+        return False
+
+
 def resolve_esptool(settings: Settings) -> list[str] | None:
     """Ermittelt, wie esptool aufgerufen werden kann.
 
-    Bevorzugt das Python-Modul (``python -m esptool``), sonst ein CLI-Binary im
-    PATH. Gibt ``None`` zurück, wenn beides fehlt.
+    Reihenfolge:
+    1. CLI-Binary in ``flash_tool_paths/<pfad>/bin`` (dort installiert das Image)
+    2. CLI-Binary im PATH
+    3. ``python -m esptool`` – nur wenn das Modul ein ``__main__`` mitbringt
+
+    Gibt ``None`` zurück, wenn nichts davon verfügbar ist.
     """
-    module = settings.esptool_module
-    if importlib.util.find_spec(module) is not None:
-        return [sys.executable, "-m", module]
-    for candidate in (module, f"{module}.py", "esptool", "esptool.py"):
-        binary = shutil.which(candidate)
+    for extra in settings.flash_tool_paths:
+        base = Path(extra)
+        if base.is_dir() and str(base) not in sys.path:
+            sys.path.append(str(base))
+
+    for extra in settings.flash_tool_paths:
+        bin_dir = Path(extra) / "bin"
+        if not bin_dir.is_dir():
+            continue
+        for name in _esptool_names(settings):
+            candidate = bin_dir / name
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return [str(candidate)]
+
+    for name in _esptool_names(settings):
+        binary = shutil.which(name)
         if binary:
             return [binary]
+
+    module = settings.esptool_module
+    if _module_has_main(module):
+        return [sys.executable, "-m", module]
     return None
+
+
+def esptool_diagnostics(settings: Settings) -> dict[str, Any]:
+    """Zustand der Flash-Werkzeuge für API und Logausgabe."""
+    command = resolve_esptool(settings)
+    try:
+        module_found = importlib.util.find_spec(settings.esptool_module) is not None
+    except (ImportError, ModuleNotFoundError, ValueError):
+        module_found = False
+    return {
+        "command": " ".join(command) if command else None,
+        "module": settings.esptool_module,
+        "module_found": module_found,
+        "has_main": _module_has_main(settings.esptool_module),
+        "tool_paths": [str(path) for path in settings.flash_tool_paths],
+        "existing_tool_paths": [
+            str(path) for path in settings.flash_tool_paths if Path(path).is_dir()
+        ],
+        "python": sys.version.split()[0],
+        "pythonpath": os.environ.get("PYTHONPATH", ""),
+    }
 
 
 class FlashManager:

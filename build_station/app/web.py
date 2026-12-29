@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import signal
 import sys
@@ -23,7 +24,13 @@ from .core import (
     load_settings,
     safe_join,
 )
-from .flasher import FlashManager, device_available, resolve_esptool
+from .flasher import (
+    FlashManager,
+    device_available,
+    esptool_diagnostics,
+    resolve_esptool,
+)
+from .runner import ProcessRunner
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,6 +45,23 @@ CONTENT_TYPES = {
     ".png": "image/png",
     ".ico": "image/x-icon",
 }
+
+
+def install_command(settings: Settings, target: str) -> list[str]:
+    """Befehl zum Nachinstallieren von esptool in ein beschreibbares Verzeichnis."""
+    return [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--no-cache-dir",
+        "--no-warn-script-location",
+        "--upgrade",
+        "--target",
+        target,
+        "esptool",
+        "pyserial",
+    ]
 
 
 class ApiError(Exception):
@@ -58,10 +82,27 @@ class Api:
         self.manager = manager
         self.flasher = flasher
         self.settings = settings
+        self._install_thread: threading.Thread | None = None
+        self._install_state: dict[str, Any] = {
+            "status": "idle",
+            "log": "",
+            "error": None,
+            "target": None,
+        }
         self.routes: list[tuple[str, re.Pattern[str], Callable[..., tuple[int, Any]]]] = [
             ("GET", re.compile(r"^/api/health$"), self.health),
             ("GET", re.compile(r"^/api/settings$"), self.get_settings),
             ("GET", re.compile(r"^/api/tools$"), self.get_tools),
+            (
+                "POST",
+                re.compile(r"^/api/tools/esptool/install$"),
+                self.start_esptool_install,
+            ),
+            (
+                "GET",
+                re.compile(r"^/api/tools/esptool/install$"),
+                self.esptool_install_state,
+            ),
             ("GET", re.compile(r"^/api/jobs$"), self.list_jobs),
             ("POST", re.compile(r"^/api/jobs$"), self.create_job),
             ("GET", re.compile(r"^/api/jobs/(?P<job_id>[\w-]+)$"), self.get_job),
@@ -152,8 +193,80 @@ class Api:
             "docker": shutil.which(self.settings.docker_bin) is not None,
             "esptool": esptool is not None,
             "esptool_command": " ".join(esptool) if esptool else None,
+            "esptool_detail": esptool_diagnostics(self.settings),
             "serial_ports": self.flasher.list_ports(),
         }
+
+    def _install_target(self) -> str:
+        """Bevorzugt das Image-Verzeichnis, sonst einen Pfad unter /data."""
+        for candidate in self.settings.flash_tool_paths:
+            path = Path(candidate)
+            if path.is_dir() and os.access(path, os.W_OK):
+                return str(path)
+        return str(Path(self.settings.data_dir) / "pylibs")
+
+    def start_esptool_install(self, *, query, body) -> tuple[int, Any]:
+        if self._install_thread is not None and self._install_thread.is_alive():
+            raise ApiError(409, "Installation läuft bereits.")
+
+        target = self._install_target()
+        self._install_state = {
+            "status": "running",
+            "log": "",
+            "error": None,
+            "target": target,
+        }
+        self._install_thread = threading.Thread(
+            target=self._run_esptool_install,
+            args=(target,),
+            name="esptool-install",
+            daemon=True,
+        )
+        self._install_thread.start()
+        return 202, {"install": self._install_state}
+
+    def esptool_install_state(self, *, query, body) -> tuple[int, Any]:
+        return 200, {"install": self._install_state, "tools": self._tools()}
+
+    def _run_esptool_install(self, target: str) -> None:
+        log_path = Path(self.settings.data_dir) / "esptool-install.log"
+        runner = ProcessRunner(log_path)
+        args = install_command(self.settings, target)
+        _LOGGER.info("Installiere esptool nach %s", target)
+        status = "failed"
+        error = None
+        try:
+            returncode = runner.run(args, timeout=600)
+            if returncode == 0:
+                status = "success"
+                if target not in sys.path:
+                    sys.path.append(target)
+                if target not in self.settings.flash_tool_paths:
+                    self.settings.flash_tool_paths = (
+                        *self.settings.flash_tool_paths,
+                        target,
+                    )
+            else:
+                error = f"pip endete mit Exit-Code {returncode}."
+        except Exception as err:  # noqa: BLE001 - Ergebnis soll immer sichtbar sein
+            error = str(err)
+
+        try:
+            tail = log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
+        except OSError:
+            tail = ""
+
+        if status == "success" and resolve_esptool(self.settings) is None:
+            status = "failed"
+            error = "Installation lief durch, esptool wurde aber nicht gefunden."
+
+        self._install_state = {
+            "status": status,
+            "log": tail,
+            "error": error,
+            "target": target,
+        }
+        _LOGGER.info("esptool-Installation: %s (%s)", status, error or "ok")
 
     def list_jobs(self, *, query, body) -> tuple[int, Any]:
         return 200, {
@@ -441,6 +554,12 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _shutdown)
     signal.signal(signal.SIGINT, _shutdown)
 
+    esptool = resolve_esptool(settings)
+    _LOGGER.info(
+        "Flash-Werkzeug: %s",
+        " ".join(esptool) if esptool else "esptool NICHT gefunden (eigenes Kommando nötig)",
+    )
+    _LOGGER.debug("Flash-Diagnose: %s", esptool_diagnostics(settings))
     _LOGGER.info(
         "%s %s läuft auf Port %s (Ausgabe: %s)",
         APP_NAME,
