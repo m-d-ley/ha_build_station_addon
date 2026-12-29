@@ -270,6 +270,20 @@ print("Successfully installed esptool-4.8.1")
                     str(payload["install"]["target"]).endswith("pylibs"),
                     f"Zielverzeichnis unter /data ({payload['install']['target']})",
                 )
+                check(
+                    payload["install"].get("mode") in ("wheels", "source"),
+                    f"Installationsweg gemeldet ({payload['install'].get('mode')})",
+                )
+                check(
+                    "Successfully installed" in (payload["install"].get("log") or ""),
+                    "pip-Ausgabe liegt im Zustand (fuer die Oberflaeche)",
+                )
+                code, raw, _ = request(base, "/api/jobs")
+                jobs_payload = as_json(raw)
+                check(
+                    jobs_payload["settings"].get("auto_install_flash_tools") is True,
+                    "Option erscheint in den Einstellungen",
+                )
             finally:
                 web_module.install_commands = original_commands
 

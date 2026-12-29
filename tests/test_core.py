@@ -186,6 +186,31 @@ def main() -> int:
         except ValidationError:
             check(True, "native Builder deaktiviert wird abgelehnt")
 
+    print("\n[4b] Automatische Nachinstallation der Flash-Werkzeuge")
+    with tempfile.TemporaryDirectory() as tool_tmp:
+        dirs = {
+            "data_dir": Path(tool_tmp) / "data",
+            "output_dir": Path(tool_tmp) / "out",
+            "workspace_dir": Path(tool_tmp) / "ws",
+        }
+        check(Settings(**dirs).auto_install_flash_tools is True, "standardmäßig aktiv")
+        os.environ["BUILD_STATION_AUTO_INSTALL_FLASH_TOOLS"] = "0"
+        try:
+            disabled = load_settings(Path(tool_tmp) / "data2")
+            check(
+                disabled.auto_install_flash_tools is False,
+                "per BUILD_STATION_AUTO_INSTALL_FLASH_TOOLS abschaltbar",
+            )
+            check(
+                disabled.as_dict()["auto_install_flash_tools"] is False,
+                "im API-Abbild enthalten",
+            )
+        finally:
+            os.environ.pop("BUILD_STATION_AUTO_INSTALL_FLASH_TOOLS", None)
+
+        explicit = Settings(**dirs, auto_install_flash_tools=False)
+        check(explicit.auto_install_flash_tools is False, "direkt abschaltbar")
+
     print("\n[5] Job-Serialisierung")
     job = Job(name="Rund", source_url="/tmp/x", command="true")
     job.flash = FlashConfig(enabled=True, offset="0x1000", baud=115200, erase=True)

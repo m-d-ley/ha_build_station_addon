@@ -125,6 +125,11 @@ def main() -> int:
     code, output, log = run_case("", wheels="fail", source="fail")
     check(code == 0, f"Exit-Code 0 trotz Fehlschlag (ist {code})")
     check("WARNUNG" in output, "Warnung im Log")
+    check("pip sagt" in output, "pip-Ausgabe wird ausgegeben")
+    check(
+        output.count("fake-pip: fehlgeschlagen") >= 2,
+        "beide Fehlversuche mit Ursache zitiert",
+    )
     check("Nachinstallation" in output, "Lösungsweg genannt")
     check("NICHT importierbar" in output, "Prüfschritt ist nicht fatal")
 
