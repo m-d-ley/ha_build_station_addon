@@ -45,3 +45,10 @@ es, lässt es sich dort per Knopf nach `/data/pylibs` nachinstallieren.
 
 Vollständige Anleitung, API-Übersicht, Fehlersuche und Beispielbefehle stehen in der README des
 Repositories.
+
+## Flash-Werkzeuge
+
+esptool/pyserial liegen im Image unter `/opt/flashtools` (via `PYTHONPATH`). Fehlen sie – etwa weil
+der Build kein PyPI erreicht hat – installiert das Add-on sie beim Start nach `/data/pylibs` nach
+(Option `auto_install_flash_tools`, Standard `an`) oder über den Knopf im Banner. Der Build bricht
+deshalb nie an diesem Schritt ab; im Build-Log steht dann eine Warnung samt pip-Ausgabe.

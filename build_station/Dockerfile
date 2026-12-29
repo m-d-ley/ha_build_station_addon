@@ -45,16 +45,25 @@ RUN set -eux; \
     mkdir -p /opt/flashtools; \
     echo "==> 1/3 nur Wheels installieren"; \
     if pip3 install --no-cache-dir --no-warn-script-location --only-binary=:all: \
-            --target /opt/flashtools -r /tmp/requirements.txt; then \
+            --target /opt/flashtools -r /tmp/requirements.txt \
+            > /tmp/pip-wheels.log 2>&1; then \
+        tail -n 3 /tmp/pip-wheels.log || true; \
         echo "==> Flash-Werkzeuge installiert (Wheels)"; \
     else \
+        echo "==> Wheels nicht nutzbar, pip sagt:"; \
+        tail -n 25 /tmp/pip-wheels.log || true; \
         echo "==> 2/3 Installation aus Quelltext"; \
         if pip3 install --no-cache-dir --no-warn-script-location \
-                --target /opt/flashtools -r /tmp/requirements.txt; then \
+                --target /opt/flashtools -r /tmp/requirements.txt \
+                > /tmp/pip-source.log 2>&1; then \
+            tail -n 3 /tmp/pip-source.log || true; \
             echo "==> Flash-Werkzeuge installiert (Quelltext)"; \
         else \
+            echo "==> Quelltext-Installation fehlgeschlagen, pip sagt:"; \
+            tail -n 25 /tmp/pip-source.log || true; \
             echo "==> WARNUNG: Flash-Werkzeuge nicht installiert"; \
-            echo "==> Flashen nach Nachinstallation ueber die Oberflaeche (/data/pylibs)"; \
+            echo "==> Nachinstallation ueber die Oberflaeche (Ziel /data/pylibs)"; \
+            echo "==> oder eigenes Flash-Kommando im Job hinterlegen"; \
         fi; \
     fi; \
     echo "==> 3/3 Pruefung"; \
