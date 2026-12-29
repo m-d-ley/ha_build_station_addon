@@ -23,7 +23,7 @@ from .core import (
     load_settings,
     safe_join,
 )
-from .flasher import FlashManager, device_available
+from .flasher import FlashManager, device_available, resolve_esptool
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -144,13 +144,14 @@ class Api:
         return 200, {"tools": self._tools()}
 
     def _tools(self) -> dict[str, Any]:
-        import importlib.util
         import shutil
 
+        esptool = resolve_esptool(self.settings)
         return {
             "git": shutil.which(self.settings.git_bin) is not None,
             "docker": shutil.which(self.settings.docker_bin) is not None,
-            "esptool": importlib.util.find_spec(self.settings.esptool_module) is not None,
+            "esptool": esptool is not None,
+            "esptool_command": " ".join(esptool) if esptool else None,
             "serial_ports": self.flasher.list_ports(),
         }
 

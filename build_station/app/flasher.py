@@ -6,6 +6,7 @@ import glob
 import importlib.util
 import logging
 import os
+import shutil
 import sys
 import threading
 import time
@@ -76,6 +77,22 @@ class FlashJob:
             "finished": self.finished,
             "error": self.error,
         }
+
+
+def resolve_esptool(settings: Settings) -> list[str] | None:
+    """Ermittelt, wie esptool aufgerufen werden kann.
+
+    Bevorzugt das Python-Modul (``python -m esptool``), sonst ein CLI-Binary im
+    PATH. Gibt ``None`` zurück, wenn beides fehlt.
+    """
+    module = settings.esptool_module
+    if importlib.util.find_spec(module) is not None:
+        return [sys.executable, "-m", module]
+    for candidate in (module, f"{module}.py", "esptool", "esptool.py"):
+        binary = shutil.which(candidate)
+        if binary:
+            return [binary]
+    return None
 
 
 class FlashManager:
@@ -249,16 +266,16 @@ class FlashManager:
             )
             return [(["/bin/sh", "-c", rendered], 0, 100)]
 
-        if importlib.util.find_spec(self.settings.esptool_module) is None:
+        esptool = resolve_esptool(self.settings)
+        if esptool is None:
             raise FlashError(
-                "esptool ist nicht installiert. Entweder das Add-on-Image neu bauen "
+                "esptool ist in diesem Image nicht verfügbar. Add-on neu bauen bzw. "
+                "aktualisieren (das Image installiert esptool und bricht bei Fehlern ab) "
                 "oder ein eigenes Flash-Kommando im Job hinterlegen."
             )
 
         base = [
-            sys.executable,
-            "-m",
-            self.settings.esptool_module,
+            *esptool,
             "--chip",
             "auto",
             "--port",

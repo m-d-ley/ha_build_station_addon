@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 APP_NAME = "Build Station"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 SOURCE_TYPES = ("git", "archive", "local")
 BUILDERS = ("native", "docker")
