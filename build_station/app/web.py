@@ -29,6 +29,7 @@ from .flasher import (
     device_available,
     esptool_diagnostics,
     resolve_esptool,
+    resolve_platformio,
 )
 from .runner import ProcessRunner
 
@@ -47,8 +48,36 @@ CONTENT_TYPES = {
 }
 
 
-def install_commands(settings: Settings, target: str) -> list[list[str]]:
-    """Befehle zum Nachinstallieren von esptool – erst Wheels, dann Quelltext."""
+class ApiError(Exception):
+    """Fehler mit HTTP-Status."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+# Werkzeuge, die zur Laufzeit nachinstalliert werden können.
+TOOL_SPECS: dict[str, dict[str, Any]] = {
+    "esptool": {
+        "label": "esptool",
+        "packages": ("esptool", "pyserial"),
+        "hint": "Flashen von ESP32/ESP8266",
+    },
+    "platformio": {
+        "label": "PlatformIO",
+        "packages": ("platformio",),
+        "hint": "Builds mit pio run",
+    },
+}
+
+
+def install_commands(
+    settings: Settings, target: str, tool: str = "esptool"
+) -> list[list[str]]:
+    """Befehle zum Nachinstallieren eines Werkzeugs – erst Wheels, dann Quelltext."""
+    spec = TOOL_SPECS.get(tool)
+    if spec is None:
+        raise ApiError(404, f"Unbekanntes Werkzeug: {tool}")
     common = [
         sys.executable,
         "-m",
@@ -64,21 +93,13 @@ def install_commands(settings: Settings, target: str) -> list[list[str]]:
         "--upgrade",
         "--target",
         target,
-        "esptool",
-        "pyserial",
+        *spec["packages"],
     ]
     split = common.index("--disable-pip-version-check") + 1
     wheels_first = [*common[:split], "--only-binary=:all:", *common[split:]]
     return [wheels_first, common]
 
 
-class ApiError(Exception):
-    """Fehler mit HTTP-Status."""
-
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(message)
-        self.status = status
-        self.message = message
 
 
 class Api:
@@ -90,26 +111,22 @@ class Api:
         self.manager = manager
         self.flasher = flasher
         self.settings = settings
-        self._install_thread: threading.Thread | None = None
-        self._install_state: dict[str, Any] = {
-            "status": "idle",
-            "log": "",
-            "error": None,
-            "target": None,
-        }
+        self._install_threads: dict[str, threading.Thread] = {}
+        # Zustand je Werkzeug (esptool, platformio) – None solange nichts lief.
+        self._installs: dict[str, dict[str, Any]] = {}
         self.routes: list[tuple[str, re.Pattern[str], Callable[..., tuple[int, Any]]]] = [
             ("GET", re.compile(r"^/api/health$"), self.health),
             ("GET", re.compile(r"^/api/settings$"), self.get_settings),
             ("GET", re.compile(r"^/api/tools$"), self.get_tools),
             (
                 "POST",
-                re.compile(r"^/api/tools/esptool/install$"),
-                self.start_esptool_install,
+                re.compile(r"^/api/tools/(?P<tool>[a-z]+)/install$"),
+                self.start_tool_install,
             ),
             (
                 "GET",
-                re.compile(r"^/api/tools/esptool/install$"),
-                self.esptool_install_state,
+                re.compile(r"^/api/tools/(?P<tool>[a-z]+)/install$"),
+                self.tool_install_state,
             ),
             ("GET", re.compile(r"^/api/jobs$"), self.list_jobs),
             ("POST", re.compile(r"^/api/jobs$"), self.create_job),
@@ -196,12 +213,24 @@ class Api:
         import shutil
 
         esptool = resolve_esptool(self.settings)
+        platformio = resolve_platformio(self.settings)
         return {
             "git": shutil.which(self.settings.git_bin) is not None,
             "docker": shutil.which(self.settings.docker_bin) is not None,
             "esptool": esptool is not None,
             "esptool_command": " ".join(esptool) if esptool else None,
             "esptool_detail": esptool_diagnostics(self.settings),
+            "platformio": platformio is not None,
+            "platformio_command": " ".join(platformio) if platformio else None,
+            "installable": [
+                {
+                    "name": name,
+                    "label": spec["label"],
+                    "hint": spec["hint"],
+                    "available": (esptool if name == "esptool" else platformio) is not None,
+                }
+                for name, spec in TOOL_SPECS.items()
+            ],
             "serial_ports": self.flasher.list_ports(),
         }
 
@@ -213,42 +242,65 @@ class Api:
                 return str(path)
         return str(Path(self.settings.data_dir) / "pylibs")
 
-    def start_esptool_install(self, *, query, body) -> tuple[int, Any]:
-        return 202, {"install": self.begin_install()}
+    def _tool_available(self, tool: str) -> tuple[bool, str | None]:
+        if tool == "esptool":
+            command = resolve_esptool(self.settings)
+        elif tool == "platformio":
+            command = resolve_platformio(self.settings)
+        else:
+            raise ApiError(404, f"Unbekanntes Werkzeug: {tool}")
+        return command is not None, " ".join(command) if command else None
 
-    def begin_install(self) -> dict[str, Any]:
-        """Installation starten (auch beim Start der App nutzbar)."""
-        if self._install_thread is not None and self._install_thread.is_alive():
+    def start_tool_install(self, *, query, body, tool: str) -> tuple[int, Any]:
+        return 202, {"install": self.begin_install(tool), "tools": self._tools()}
+
+    def tool_install_state(self, *, query, body, tool: str) -> tuple[int, Any]:
+        if tool not in TOOL_SPECS:
+            raise ApiError(404, f"Unbekanntes Werkzeug: {tool}")
+        return 200, {"install": self._installs.get(tool), "tools": self._tools()}
+
+    def begin_install(self, tool: str = "esptool") -> dict[str, Any]:
+        """Installation eines Werkzeugs starten (auch beim Start der App nutzbar)."""
+        if tool not in TOOL_SPECS:
+            raise ApiError(404, f"Unbekanntes Werkzeug: {tool}")
+        thread = self._install_threads.get(tool)
+        if thread is not None and thread.is_alive():
             raise ApiError(409, "Installation läuft bereits.")
 
         target = self._install_target()
-        self._install_state = {
+        state: dict[str, Any] = {
             "status": "running",
             "log": "",
             "error": None,
             "target": target,
             "mode": None,
+            "tool": tool,
+            "label": TOOL_SPECS[tool]["label"],
         }
-        self._install_thread = threading.Thread(
-            target=self._run_esptool_install,
-            args=(target,),
-            name="esptool-install",
+        self._installs[tool] = state
+        thread = threading.Thread(
+            target=self._run_tool_install,
+            args=(tool, target),
+            name=f"{tool}-install",
             daemon=True,
         )
-        self._install_thread.start()
-        return self._install_state
+        self._install_threads[tool] = thread
+        thread.start()
+        return state
 
-    def esptool_install_state(self, *, query, body) -> tuple[int, Any]:
-        return 200, {"install": self._install_state, "tools": self._tools()}
-
-    def _run_esptool_install(self, target: str) -> None:
-        log_path = Path(self.settings.data_dir) / "esptool-install.log"
+    def _run_tool_install(self, tool: str, target: str) -> None:
+        label = TOOL_SPECS[tool]["label"]
+        log_path = Path(self.settings.data_dir) / f"{tool}-install.log"
+        try:
+            log_path.unlink()
+        except OSError:
+            pass
         runner = ProcessRunner(log_path)
-        _LOGGER.info("Installiere esptool nach %s", target)
+        _LOGGER.info("Installiere %s nach %s", label, target)
         status = "failed"
         error = None
         mode = None
-        for attempt, args in enumerate(install_commands(self.settings, target), start=1):
+        for attempt, args in enumerate(install_commands(self.settings, target, tool), start=1):
             try:
                 returncode = runner.run(args, timeout=300)
             except Exception as err:  # noqa: BLE001 - nächster Versuch
@@ -264,6 +316,8 @@ class Api:
         if status == "success":
             if target not in sys.path:
                 sys.path.append(target)
+            if target not in self.settings.tool_paths:
+                self.settings.tool_paths = (*self.settings.tool_paths, target)
             if target not in self.settings.flash_tool_paths:
                 self.settings.flash_tool_paths = (*self.settings.flash_tool_paths, target)
 
@@ -272,18 +326,22 @@ class Api:
         except OSError:
             tail = ""
 
-        if status == "success" and resolve_esptool(self.settings) is None:
+        available, command = self._tool_available(tool)
+        if status == "success" and not available:
             status = "failed"
-            error = "Installation lief durch, esptool wurde aber nicht gefunden."
+            error = f"Installation lief durch, {label} wurde aber nicht gefunden."
 
-        self._install_state = {
+        self._installs[tool] = {
             "status": status,
             "log": tail,
             "error": error,
             "target": target,
             "mode": mode,
+            "tool": tool,
+            "label": label,
+            "command": command,
         }
-        _LOGGER.info("esptool-Installation: %s (%s)", status, error or "ok")
+        _LOGGER.info("%s-Installation: %s (%s)", label, status, error or "ok")
 
     def list_jobs(self, *, query, body) -> tuple[int, Any]:
         return 200, {
@@ -590,15 +648,19 @@ def main() -> int:
         " ".join(esptool) if esptool else "esptool NICHT gefunden (eigenes Kommando nötig)",
     )
     _LOGGER.debug("Flash-Diagnose: %s", esptool_diagnostics(settings))
-    if esptool is None and settings.auto_install_flash_tools:
-        try:
-            state = api.begin_install()
-            _LOGGER.info(
-                "esptool fehlt – automatische Nachinstallation nach %s gestartet",
-                state.get("target"),
-            )
-        except ApiError as err:  # pragma: no cover - nur bei parallelem Start
-            _LOGGER.debug("Automatische Installation nicht gestartet: %s", err)
+    if settings.auto_install_flash_tools:
+        for name in TOOL_SPECS:
+            if api._tool_available(name)[0]:
+                continue
+            try:
+                state = api.begin_install(name)
+                _LOGGER.info(
+                    "%s fehlt – automatische Nachinstallation nach %s gestartet",
+                    TOOL_SPECS[name]["label"],
+                    state.get("target"),
+                )
+            except ApiError as err:  # pragma: no cover - nur bei parallelem Start
+                _LOGGER.debug("Automatische Installation nicht gestartet: %s", err)
     _LOGGER.info(
         "%s %s läuft auf Port %s (Ausgabe: %s)",
         APP_NAME,

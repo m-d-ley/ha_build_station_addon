@@ -11,7 +11,14 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 APP_NAME = "Build Station"
-VERSION = "1.0.4"
+VERSION = "1.0.5"
+
+# Standard-Befehl, wenn im Formular keiner angegeben wird: PlatformIO-Projekt
+# bauen und die Firmware in den Ausgabeordner kopieren.
+DEFAULT_BUILD_COMMAND = 'pio run && cp .pio/build/*/firmware.bin "$OUT/"'
+
+# Verzeichnisse, deren "bin" auf den PATH der Builds gelegt wird.
+DEFAULT_TOOL_PATHS = ("/opt/flashtools", "/opt/pio", "/data/pylibs")
 
 SOURCE_TYPES = ("git", "archive", "local")
 BUILDERS = ("native", "docker")
@@ -37,6 +44,7 @@ ENV_OVERRIDES = {
     "BUILD_STATION_PORT_GLOBS": "port_globs",
     "BUILD_STATION_ESPTOOL_MODULE": "esptool_module",
     "BUILD_STATION_FLASH_TOOL_PATHS": "flash_tool_paths",
+    "BUILD_STATION_TOOL_PATHS": "tool_paths",
     "BUILD_STATION_MAX_CONCURRENT": "max_concurrent",
     "BUILD_STATION_DEFAULT_TIMEOUT": "default_timeout",
     "BUILD_STATION_DEFAULT_BAUD": "default_baud",
@@ -99,6 +107,7 @@ class Settings:
     port_globs: tuple[str, ...] = ("/dev/ttyUSB*", "/dev/ttyACM*")
     flash_tool_paths: tuple[str, ...] = ("/opt/flashtools",)
     esptool_module: str = "esptool"
+    tool_paths: tuple[str, ...] = DEFAULT_TOOL_PATHS
     log_level: str = "info"
     ingress_port: int = 8099
 
@@ -118,6 +127,18 @@ class Settings:
             flash_tool_paths = tuple(str(item) for item in tool_paths)
         else:
             flash_tool_paths = ("/opt/flashtools",)
+
+        extra_tools = raw.get("tool_paths")
+        if isinstance(extra_tools, str):
+            tool_paths = tuple(
+                part.strip() for part in extra_tools.split(",") if part.strip()
+            )
+        elif isinstance(extra_tools, (list, tuple)) and extra_tools:
+            tool_paths = tuple(str(item) for item in extra_tools)
+        else:
+            tool_paths = DEFAULT_TOOL_PATHS
+        # flash_tool_paths bleibt gültig und wird immer mit durchsucht
+        tool_paths = tuple(dict.fromkeys([*tool_paths, *flash_tool_paths]))
 
         globs = raw.get("port_globs")
         if isinstance(globs, str):
@@ -148,6 +169,7 @@ class Settings:
             ),
             port_globs=port_globs,
             flash_tool_paths=flash_tool_paths,
+            tool_paths=tool_paths,
             esptool_module=str(raw.get("esptool_module") or "esptool"),
             log_level=str(raw.get("log_level") or "info"),
             ingress_port=_as_int(raw.get("ingress_port"), 8099, minimum=1, maximum=65535),
@@ -173,6 +195,8 @@ class Settings:
             "default_baud": self.default_baud,
             "port_globs": list(self.port_globs),
             "flash_tool_paths": list(self.flash_tool_paths),
+            "tool_paths": list(self.tool_paths),
+            "default_build_command": DEFAULT_BUILD_COMMAND,
             "esptool_module": self.esptool_module,
             "log_level": self.log_level,
             "ingress_port": self.ingress_port,
@@ -343,9 +367,7 @@ def validate_job(data: dict[str, Any], settings: Settings, base: Job | None = No
             "Der Builder 'native' ist in den Add-on-Optionen deaktiviert."
         )
 
-    command = str(merged.get("command", "")).strip()
-    if not command:
-        raise ValidationError("Bitte einen Build-Befehl angeben.")
+    command = str(merged.get("command", "")).strip() or DEFAULT_BUILD_COMMAND
 
     image = str(merged.get("image") or "").strip() or None
     if builder == "docker" and not image:

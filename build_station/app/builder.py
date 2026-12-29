@@ -360,6 +360,25 @@ class BuildManager:
         )
         env.update(job.env)
         env.update(extra_env)
+
+        # Werkzeug-Verzeichnisse auf PATH und PYTHONPATH legen, damit `pio` oder
+        # `esptool` auch dann gefunden werden, wenn sie nachinstalliert wurden.
+        bin_dirs = [
+            str(Path(item) / "bin")
+            for item in self.settings.tool_paths
+            if (Path(item) / "bin").is_dir()
+        ]
+        if bin_dirs:
+            existing = [part for part in env.get("PATH", "").split(os.pathsep) if part]
+            env["PATH"] = os.pathsep.join([*bin_dirs, *existing])
+            python_dirs = [
+                str(item) for item in self.settings.tool_paths if Path(item).is_dir()
+            ]
+            current = [part for part in env.get("PYTHONPATH", "").split(os.pathsep) if part]
+            env["PYTHONPATH"] = os.pathsep.join([*python_dirs, *current])
+
+        # PlatformIO lädt Plattformen/Toolchains sonst bei jedem Lauf neu herunter.
+        env.setdefault("PLATFORMIO_CORE_DIR", str(Path(self.settings.data_dir) / "platformio"))
         return env
 
     def _docker_args(self, job: Job, project_root: Path, out_dir: Path) -> list[str]:

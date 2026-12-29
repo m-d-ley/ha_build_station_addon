@@ -92,6 +92,39 @@ def _module_has_main(module: str) -> bool:
         return False
 
 
+def _tool_dirs(settings: Settings) -> list[str]:
+    """Alle Werkzeug-Verzeichnisse: ``tool_paths`` plus ``flash_tool_paths``."""
+    merged = [*settings.tool_paths, *settings.flash_tool_paths]
+    return list(dict.fromkeys(merged))
+
+
+def _tool_bin_dirs(settings: Settings) -> list[Path]:
+    return [
+        Path(item) / "bin"
+        for item in _tool_dirs(settings)
+        if (Path(item) / "bin").is_dir()
+    ]
+
+
+def resolve_binary(settings: Settings, names: tuple[str, ...]) -> list[str] | None:
+    """Sucht ein CLI-Binary in den Werkzeug-Verzeichnissen und im PATH."""
+    for bin_dir in _tool_bin_dirs(settings):
+        for name in names:
+            candidate = bin_dir / name
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return [str(candidate)]
+    for name in names:
+        binary = shutil.which(name)
+        if binary:
+            return [binary]
+    return None
+
+
+def resolve_platformio(settings: Settings) -> list[str] | None:
+    """Ermittelt das PlatformIO-Kommando (``pio``)."""
+    return resolve_binary(settings, ("pio", "platformio"))
+
+
 def resolve_esptool(settings: Settings) -> list[str] | None:
     """Ermittelt, wie esptool aufgerufen werden kann.
 
@@ -107,19 +140,9 @@ def resolve_esptool(settings: Settings) -> list[str] | None:
         if base.is_dir() and str(base) not in sys.path:
             sys.path.append(str(base))
 
-    for extra in settings.flash_tool_paths:
-        bin_dir = Path(extra) / "bin"
-        if not bin_dir.is_dir():
-            continue
-        for name in _esptool_names(settings):
-            candidate = bin_dir / name
-            if candidate.is_file() and os.access(candidate, os.X_OK):
-                return [str(candidate)]
-
-    for name in _esptool_names(settings):
-        binary = shutil.which(name)
-        if binary:
-            return [binary]
+    found = resolve_binary(settings, _esptool_names(settings))
+    if found:
+        return found
 
     module = settings.esptool_module
     if _module_has_main(module):
