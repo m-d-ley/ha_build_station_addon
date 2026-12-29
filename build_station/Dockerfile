@@ -80,12 +80,12 @@ RUN set -eux; \
     echo "==> PlatformIO installieren"; \
     mkdir -p /opt/pio /usr/local/bin; \
     if pip3 install --no-cache-dir --no-warn-script-location --only-binary=:all: \
-            --target /opt/pio platformio \
+            --target /opt/pio "platformio>=6.1.15,<7" \
             > /tmp/pip-pio.log 2>&1; then \
         tail -n 3 /tmp/pip-pio.log || true; \
         echo "==> PlatformIO installiert (Wheels)"; \
     elif pip3 install --no-cache-dir --no-warn-script-location \
-            --target /opt/pio platformio \
+            --target /opt/pio "platformio>=6.1.15,<7" \
             > /tmp/pip-pio.log 2>&1; then \
         echo "==> PlatformIO installiert (Quelltext)"; \
     else \
