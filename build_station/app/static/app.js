@@ -29,6 +29,7 @@ const state = {
   runs: [],
   selectedRun: null,
   artifacts: [],
+  install: { status: null, log: '', error: null, target: null, timer: null },
   log: { runId: null, offset: 0, status: null, timer: null },
   flash: { id: null, jobId: null, runId: null, offset: 0, status: null, progress: 0, timer: null },
   toastTimer: null,
@@ -178,10 +179,21 @@ function renderBanner() {
 function renderTools() {
   if (!state.tools || !state.settings) return;
   const ports = state.tools.serial_ports.map((port) => port.device).join(", ") || "keine";
-  $("foot-tools").textContent =
-    `Ablage: ${state.settings.output_dir} · Ports: ${ports} · ` +
+  const install = state.install || {};
+  let extra = "";
+  if (install.status === "running") {
+    extra = " · Installation läuft …";
+  } else if (install.status === "failed") {
+    extra = ` · Installation fehlgeschlagen: ${esc(install.error || "unbekannt")}`;
+  } else if (state.settings.flash_enabled && !state.tools.esptool) {
+    extra = ' · <button class="small" data-action="install-esptool">esptool installieren</button>';
+  } else if (install.status === "success") {
+    extra = ` · Installation erfolgreich (${esc(install.target || "")})`;
+  }
+  $("foot-tools").innerHTML =
+    `Ablage: ${esc(state.settings.output_dir)} · Ports: ${esc(ports)} · ` +
     `git ${state.tools.git ? "ok" : "fehlt"} · docker ${state.tools.docker ? "ok" : "fehlt"} · ` +
-    `esptool ${state.tools.esptool_command || "nicht verfügbar"}`;
+    `esptool ${esc(state.tools.esptool_command || "nicht verfügbar")}${extra}`;
 }
 
 function renderList() {
@@ -872,6 +884,45 @@ async function deleteJob(jobId) {
   }
 }
 
+/* ------------------------------------------------------- esptool nachinstallieren */
+async function installEsptool() {
+  try {
+    const data = await api("api/tools/esptool/install", { method: "POST" });
+    state.install = { ...(data.install || {}), timer: null };
+    render();
+    pollInstall();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+function pollInstall() {
+  if (state.install.timer) clearInterval(state.install.timer);
+  const tick = async () => {
+    try {
+      const data = await api("api/tools/esptool/install");
+      const timer = state.install.timer;
+      state.install = { ...(data.install || {}), timer };
+      state.tools = data.tools || state.tools;
+      if (state.install.status !== "running") {
+        if (state.install.timer) clearInterval(state.install.timer);
+        state.install.timer = null;
+        await loadAll(true);
+        if (state.install.status === "success") showToast("esptool installiert.");
+        else showToast(`Installation fehlgeschlagen: ${state.install.error || "unbekannt"}`);
+        return;
+      }
+      render();
+    } catch (err) {
+      if (state.install.timer) clearInterval(state.install.timer);
+      state.install.timer = null;
+      showToast(err.message);
+    }
+  };
+  tick();
+  state.install.timer = setInterval(tick, 1500);
+}
+
 /* -------------------------------------------------------------------- Events */
 document.addEventListener("click", async (event) => {
   const target = event.target.closest("[data-action]");
@@ -934,6 +985,9 @@ document.addEventListener("click", async (event) => {
       break;
     case "scroll-flash":
       scrollFlash();
+      break;
+    case "install-esptool":
+      installEsptool();
       break;
     default:
       break;
