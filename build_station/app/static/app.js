@@ -56,6 +56,8 @@ const state = {
   selectedRun: null,
   artifacts: [],
   installs: {},
+  loaded: false,
+  lastLoad: 0,
   log: { runId: null, offset: 0, status: null, timer: null },
   flash: { id: null, jobId: null, runId: null, offset: 0, status: null, progress: 0, timer: null },
   toastTimer: null,
@@ -67,6 +69,7 @@ const $ = (id) => document.getElementById(id);
 async function api(path, { method = "GET", body } = {}) {
   const response = await fetch(path, {
     method,
+    cache: "no-store",
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -135,17 +138,30 @@ function showToast(message) {
 }
 
 /* ------------------------------------------------------------------- Laden */
-async function loadAll(silent = false) {
+async function loadAll(silent = false, attempt = 0) {
   try {
     const data = await api("api/jobs");
     state.jobs = data.jobs || [];
     state.settings = data.settings || null;
     state.tools = data.tools || null;
+    state.loaded = true;
+    state.lastLoad = Date.now();
     if (!silent) render();
     else if (state.view.name === "list" || state.view.name === "detail") render();
     maybeDetectInstall();
   } catch (err) {
-    showToast(`Laden fehlgeschlagen: ${err.message}`);
+    /* Der Ingress-Rahmen ist beim ersten Aufruf oft noch nicht bereit –
+       deshalb mit wachsender Pause erneut versuchen, statt leer zu bleiben. */
+    if (attempt < 5) {
+      renderLoading(
+        attempt === 0 ? "Verbinde mit dem Add-on …" : "Verbindung wird wiederhergestellt …"
+      );
+      const wait = Math.min(300 * 2 ** attempt, 4000);
+      setTimeout(() => loadAll(silent, attempt + 1), wait);
+      return;
+    }
+    if (!state.loaded) renderLoadError(err.message);
+    else showToast(`Laden fehlgeschlagen: ${err.message}`);
   }
 }
 
@@ -154,6 +170,19 @@ function jobById(id) {
 }
 
 /* ----------------------------------------------------------------- Rendern */
+function renderLoading(message = "Verbinde mit dem Add-on …") {
+  if (state.loaded) return;
+  $("view").innerHTML = `<div class="card"><p class="hint">${esc(message)}</p></div>`;
+}
+
+function renderLoadError(message) {
+  $("view").innerHTML =
+    '<div class="card"><h2>Keine Verbindung</h2>' +
+    `<p class="hint">${esc(message)}</p>` +
+    '<p class="hint">Die Ansicht lädt automatisch nach, sobald das Add-on antwortet.</p>' +
+    '<p><button class="primary" data-action="reload">Erneut versuchen</button></p></div>';
+}
+
 function render() {
   if (state.settings) $("version").textContent = `v${state.settings.version}`;
   renderBanner();
@@ -1089,6 +1118,11 @@ document.addEventListener("click", async (event) => {
       }
       break;
     }
+    case "reload":
+      state.loaded = false;
+      renderLoading();
+      loadAll();
+      break;
     case "install-tool":
       installTool(target.dataset.tool);
       break;
@@ -1121,7 +1155,21 @@ window.addEventListener("beforeunload", () => {
   stopFlashPolling();
 });
 
+/* Erster Aufruf: sofort etwas anzeigen und bei Fehlversuchen nachfassen. */
+renderLoading();
 loadAll();
+
+/* Wird der Tab/Ingress-Rahmen sichtbar, veraltete Daten nachladen. */
+function refreshIfStale() {
+  if (!state.loaded) loadAll();
+  else if (Date.now() - (state.lastLoad || 0) > 15000 && state.view.name === "list") loadAll(true);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refreshIfStale();
+});
+window.addEventListener("pageshow", refreshIfStale);
+window.addEventListener("focus", refreshIfStale);
+
 setInterval(() => {
   if (state.view.name === "list") loadAll(true);
 }, 15000);
