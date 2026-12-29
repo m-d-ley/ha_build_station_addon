@@ -240,11 +240,9 @@ print("Successfully installed esptool-4.8.1")
 ''',
                 encoding="utf-8",
             )
-            original_command = web_module.install_command
-            web_module.install_command = lambda settings, target: [
-                sys.executable,
-                str(fake_installer),
-                target,
+            original_commands = web_module.install_commands
+            web_module.install_commands = lambda settings, target: [
+                [sys.executable, str(fake_installer), target]
             ]
             try:
                 code, raw, _ = request(base, "/api/tools/esptool/install", method="POST")
@@ -273,7 +271,7 @@ print("Successfully installed esptool-4.8.1")
                     f"Zielverzeichnis unter /data ({payload['install']['target']})",
                 )
             finally:
-                web_module.install_command = original_command
+                web_module.install_commands = original_commands
 
             print("\n[7] Fehlerfälle")
             code, raw, _ = request(base, "/api/gibt-es-nicht")

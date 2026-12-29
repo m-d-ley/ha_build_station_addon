@@ -11,7 +11,13 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SUITES = ("test_core.py", "test_build.py", "test_flash.py", "test_api.py")
+SUITES = (
+    "test_core.py",
+    "test_dockerfile.py",
+    "test_build.py",
+    "test_flash.py",
+    "test_api.py",
+)
 
 
 def main() -> int:
