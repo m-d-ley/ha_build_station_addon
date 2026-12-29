@@ -97,6 +97,32 @@ def main() -> int:
         except (OSError, ValueError) as err:
             check(False, f"{path} ungültig: {err}")
 
+    print("\n[7] Repository-Verweise")
+    if importlib.util.find_spec("yaml"):
+        import yaml
+
+        repo = yaml.safe_load((ROOT / "repository.yaml").read_text(encoding="utf-8"))
+        url = str(repo.get("url", ""))
+        check(url.startswith("https://github.com/"), f"repository.yaml enthält GitHub-URL ({url})")
+        check(config.get("url") == url, "config.yaml und repository.yaml nutzen dieselbe URL")
+        maintainer = str(repo.get("maintainer", ""))
+        check(bool(maintainer) and maintainer in url, f"Maintainer passt zur URL ({maintainer})")
+
+    # Platzhalter zusammensetzen, damit dieses Skript sich nicht selbst findet.
+    needle = "your-github" + "-handle"
+    placeholders = []
+    for candidate in ROOT.rglob("*"):
+        if not candidate.is_file() or ".git" in candidate.parts:
+            continue
+        if candidate.resolve() == Path(__file__).resolve():
+            continue
+        if candidate.suffix not in {".md", ".yaml", ".yml", ".toml", ".py", ".js", ".json"}:
+            continue
+        text = candidate.read_text(encoding="utf-8", errors="ignore")
+        if needle in text or "example.invalid/build" in text:
+            placeholders.append(str(candidate.relative_to(ROOT)))
+    check(not placeholders, f"keine Platzhalter mehr ({placeholders})")
+
     print("\n=====================================")
     if FAILS:
         print(f"{len(FAILS)} Prüfung(en) fehlgeschlagen:")
