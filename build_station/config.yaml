@@ -1,5 +1,5 @@
 name: Build Station
-version: "1.0.2"
+version: "1.0.3"
 slug: build_station
 description: >-
   Kompiliert Projekte aus Git, Archiven oder lokalen Ordnern und legt die Ausgabe

@@ -25,24 +25,42 @@ RUN apk add --no-cache \
         ca-certificates \
         tzdata
 
-# Flash-Werkzeuge (esptool, pyserial) in ein eigenes Verzeichnis installieren.
-# Vorteile gegenüber einer System-Installation:
-#  * kein PEP-668-Konflikt ("externally managed environment")
-#  * unabhängig davon, wohin Alpine seine site-packages legt
-#  * per ENV PYTHONPATH auch zur Laufzeit sichtbar
-# cargo/rust wird nur während der Installation gebraucht (Architekturen ohne
-# cryptography-Wheel, z. B. armv7) und danach wieder entfernt.
-# Notausgang: --build-arg INSTALL_FLASH_TOOLS=0 überspringt den Schritt.
+# Flash-Werkzeuge (esptool, pyserial) landen in /opt/flashtools und werden per
+# PYTHONPATH eingebunden (kein PEP-668-Problem, unabhängig von site-packages).
+#
+# Wichtig: Dieser Schritt ist NICHT build-kritisch. Schlägt die Installation
+# fehl (kein Netz, Architektur ohne Wheel, kein Compiler), entsteht trotzdem ein
+# lauffähiges Image – esptool lässt sich dann in der Oberfläche nachinstallieren
+# (Knopf in der Fußzeile, Ziel /data/pylibs, bleibt bei Updates erhalten).
+#
+# Erst Wheels versuchen (schnell, kein Compiler), dann Quelltext, dann Warnung.
+# Notausgang: --build-arg INSTALL_FLASH_TOOLS=0
 ARG INSTALL_FLASH_TOOLS=1
 COPY requirements.txt /tmp/requirements.txt
 RUN set -eux; \
-    if [ "${INSTALL_FLASH_TOOLS}" = "0" ]; then echo "Flash-Werkzeuge uebersprungen"; exit 0; fi; \
-    apk add --no-cache --virtual .flash-build-deps cargo rust; \
+    if [ "${INSTALL_FLASH_TOOLS}" = "0" ]; then \
+        echo "==> Flash-Werkzeuge uebersprungen (INSTALL_FLASH_TOOLS=0)"; \
+        exit 0; \
+    fi; \
     mkdir -p /opt/flashtools; \
-    pip3 install --no-cache-dir --no-warn-script-location --target /opt/flashtools -r /tmp/requirements.txt; \
-    PYTHONPATH=/opt/flashtools python3 -c "import esptool, serial; print('Flash-Werkzeuge bereit:', esptool.__file__)"; \
-    ls -la /opt/flashtools/bin || true; \
-    apk del .flash-build-deps
+    echo "==> 1/3 nur Wheels installieren"; \
+    if pip3 install --no-cache-dir --no-warn-script-location --only-binary=:all: \
+            --target /opt/flashtools -r /tmp/requirements.txt; then \
+        echo "==> Flash-Werkzeuge installiert (Wheels)"; \
+    else \
+        echo "==> 2/3 Installation aus Quelltext"; \
+        if pip3 install --no-cache-dir --no-warn-script-location \
+                --target /opt/flashtools -r /tmp/requirements.txt; then \
+            echo "==> Flash-Werkzeuge installiert (Quelltext)"; \
+        else \
+            echo "==> WARNUNG: Flash-Werkzeuge nicht installiert"; \
+            echo "==> Flashen nach Nachinstallation ueber die Oberflaeche (/data/pylibs)"; \
+        fi; \
+    fi; \
+    echo "==> 3/3 Pruefung"; \
+    PYTHONPATH=/opt/flashtools python3 -c "import esptool; print('==> esptool importierbar')" \
+        || echo "==> esptool NICHT importierbar (Nachinstallation moeglich)"; \
+    ls -la /opt/flashtools/bin || true
 
 WORKDIR /app
 COPY app /app/app
