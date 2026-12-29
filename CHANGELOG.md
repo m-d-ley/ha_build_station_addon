@@ -4,6 +4,47 @@ Alle nennenswerten Änderungen an diesem Add-on. Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.2] - 2026-12-25
+
+### Behoben
+
+- **esptool war trotz Installation nicht auffindbar.** Zwei Ursachen: Die Installation nach
+  `site-packages` scheiterte je nach Architektur am PEP-668-Schutz, und die Erkennung fragte nur das
+  Python-Modul ab – eine reine CLI-Installation galt dadurch als „fehlt". Jetzt installiert das Image
+  nach `/opt/flashtools` (per `ENV PYTHONPATH` eingebunden) und die Erkennung prüft zuerst
+  `/opt/flashtools/bin`, dann den PATH und erst zuletzt `python3 -m esptool`.
+- Der Modulaufruf wird nur noch genutzt, wenn das Modul tatsächlich ein `__main__` mitbringt – vorher
+  konnte `python -m esptool` mit „No module named esptool.__main__" scheitern.
+- Der fragile Prüfschritt `python3 -m esptool --help` im Dockerfile ist entfallen; er konnte den
+  Image-Build abbrechen, obwohl esptool korrekt installiert war. Die Verifikation prüft jetzt den
+  Import des installierten Pakets.
+
+### Hinzugefügt
+
+- **esptool aus der Oberfläche nachinstallierbar:** Knopf in der Fußzeile (nur sichtbar, wenn das
+  Werkzeug fehlt) startet `pip --target /data/pylibs` im Hintergrund, zeigt Fortschritt und Ergebnis
+  und erkennt das Werkzeug sofort – ohne Rebuild des Images. Die Installation überlebt Updates, weil
+  `/data` persistent ist.
+
+### Geändert
+
+- Build-Argument `INSTALL_FLASH_TOOLS=0` als dokumentierter Notausgang, falls die Installation im
+  Build scheitert.
+- Dockerfile nutzt `set -x`; das Build-Log zeigt damit jeden Installationsschritt.
+- `/api/tools` liefert `esptool_detail` (Kommando, Modulstatus, vorhandene Werkzeugpfade, Python-
+  Version, `PYTHONPATH`); beim Start loggt das Add-on `Flash-Werkzeug: …`.
+- Oberflächenhinweis verweist auf die Logzeile statt nur „neu bauen".
+
+### Geändert (Projekt)
+
+- Repository und Maintainer umbenannt: `m-d-ley/ha_build_station_addon`, Maintainer `m-d-ley`
+  (`repository.yaml`, Add-on-`config.yaml`, README-Badges, `pyproject.toml`).
+
+### Tests
+
+- Neu: CLI-Vorrang aus `flash_tool_paths`, Modul-Fallback nur mit `__main__`, Diagnose-Ausgabe,
+  `flash_tool_paths` aus Optionen und Umgebungsvariablen.
+
 ## [1.0.1] - 2026-12-25
 
 ### Behoben
