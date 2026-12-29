@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an diesem Add-on. Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.3] - 2026-12-29
+
+### Behoben
+
+- **Der Image-Build konnte weiterhin abbrechen.** Der Flash-Schritt war in 1.0.2 als harter Fehler
+  ausgelegt (`set -e` + `cargo`/`rust` als Build-Abhängigkeit + Importprüfung). Fehlte eines davon,
+  scheiterte der Build und der Supervisor ließ das alte Image weiterlaufen – die Meldung blieb
+  unverändert. Der Schritt ist jetzt bewusst **nicht build-kritisch**: erst Wheels
+  (`--only-binary=:all:`), dann Quelltext, sonst eine Warnung. `cargo`/`rust` entfallen komplett.
+- `mkdir -p /opt/flashtools` vor der Installation, damit `--target` nicht ins Leere läuft.
+
+### Hinzugefügt
+
+- `tests/test_dockerfile.py`: extrahiert den RUN-Block aus dem Dockerfile und führt ihn mit Fake-
+  `apk`/`pip3` aus – prüft alle Pfade (Wheels, Quelltext, beide Fehlschläge, Notausgang) und dass der
+  Exit-Code immer 0 ist.
+- Die Nachinstallation aus der Oberfläche versucht ebenfalls erst Wheels, dann Quelltext und meldet,
+  welcher Weg funktioniert hat (`mode: wheels|source`).
+
 ## [1.0.2] - 2026-12-25
 
 ### Behoben

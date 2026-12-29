@@ -219,10 +219,11 @@ Diagnose in drei Schritten:
    Add-on aktualisieren.
 2. **Nach dem Update „Neu bauen" ausführen.** Ohne Rebuild läuft weiter das alte Image – inklusive der
    alten Meldung. Das Build-Log muss `Flash-Werkzeuge bereit: /opt/flashtools/…` enthalten.
-3. **Scheitert der Build im Installationsschritt?** Das Build-Log zeigt durch `set -x` jeden Befehl.
-   Häufigste Ursache ist fehlendes Netzwerk während des Builds. Notausgang: Image mit
-   `--build-arg INSTALL_FLASH_TOOLS=0` bauen und im Job ein eigenes Flash-Kommando hinterlegen, z. B.
-   `python3 -m esptool --port {port} --baud {baud} write_flash {offset} {file}`.
+3. **Der Image-Build bricht nicht mehr ab.** Der Flash-Schritt ist seit 1.0.3 unkritisch: erst
+   Wheels, dann Quelltext, sonst eine Warnung im Build-Log
+   (`==> WARNUNG: Flash-Werkzeuge nicht installiert`). In diesem Fall den Knopf in der Fußzeile
+   benutzen oder `--build-arg INSTALL_FLASH_TOOLS=0` setzen und ein eigenes Flash-Kommando
+   hinterlegen, z. B. `python3 -m esptool --port {port} --baud {baud} write_flash {offset} {file}`.
 
 **„Kein serielles Gerät gefunden"**
 `uart: true` und `usb: true` sind gesetzt; der Adapter muss beim Start des Add-ons eingesteckt sein
