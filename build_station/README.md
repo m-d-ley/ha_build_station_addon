@@ -52,3 +52,10 @@ esptool/pyserial liegen im Image unter `/opt/flashtools` (via `PYTHONPATH`). Feh
 der Build kein PyPI erreicht hat – installiert das Add-on sie beim Start nach `/data/pylibs` nach
 (Option `auto_install_flash_tools`, Standard `an`) oder über den Knopf im Banner. Der Build bricht
 deshalb nie an diesem Schritt ab; im Build-Log steht dann eine Warnung samt pip-Ausgabe.
+
+## PlatformIO
+
+`pio` liegt unter `/opt/pio` (verlinkt nach `/usr/local/bin/pio`). Plattformen und Toolchains werden
+in `/data/platformio` zwischengespeichert (`PLATFORMIO_CORE_DIR`). Fehlt `pio`, lässt es sich im
+Banner der Oberfläche nachinstallieren; beim Start passiert das automatisch. Die Verzeichnisse
+`/opt/flashtools/bin`, `/opt/pio/bin` und `/data/pylibs/bin` liegen bei Builds vorne im `PATH`.

@@ -4,7 +4,8 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     LANG=C.UTF-8 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PYTHONPATH=/opt/flashtools
+    PYTHONPATH=/opt/flashtools:/opt/pio \
+    PLATFORMIO_CORE_DIR=/data/platformio
 
 # Werkzeuge für native Builds (git, node, C/C++), Docker-CLI für den Container-Builder
 RUN apk add --no-cache \
@@ -66,10 +67,32 @@ RUN set -eux; \
             echo "==> oder eigenes Flash-Kommando im Job hinterlegen"; \
         fi; \
     fi; \
+    echo "==> PlatformIO installieren"; \
+    mkdir -p /opt/pio /usr/local/bin; \
+    if pip3 install --no-cache-dir --no-warn-script-location --only-binary=:all: \
+            --target /opt/pio platformio \
+            > /tmp/pip-pio.log 2>&1; then \
+        tail -n 3 /tmp/pip-pio.log || true; \
+        echo "==> PlatformIO installiert (Wheels)"; \
+    elif pip3 install --no-cache-dir --no-warn-script-location \
+            --target /opt/pio platformio \
+            > /tmp/pip-pio.log 2>&1; then \
+        echo "==> PlatformIO installiert (Quelltext)"; \
+    else \
+        echo "==> PlatformIO nicht nutzbar, pip sagt:"; \
+        tail -n 25 /tmp/pip-pio.log || true; \
+        echo "==> WARNUNG: PlatformIO nicht installiert (Nachinstallation moeglich)"; \
+    fi; \
+    if [ -x /opt/pio/bin/pio ]; then \
+        ln -sf /opt/pio/bin/pio /usr/local/bin/pio; \
+        echo "==> pio verfuegbar"; \
+    fi; \
     echo "==> 3/3 Pruefung"; \
     PYTHONPATH=/opt/flashtools python3 -c "import esptool; print('==> esptool importierbar')" \
         || echo "==> esptool NICHT importierbar (Nachinstallation moeglich)"; \
-    ls -la /opt/flashtools/bin || true
+    ls -la /opt/flashtools/bin || true; \
+    (command -v pio >/dev/null 2>&1 && echo "==> pio: $(command -v pio)") \
+        || echo "==> pio NICHT gefunden (Nachinstallation ueber die Oberflaeche)"
 
 WORKDIR /app
 COPY app /app/app
