@@ -39,4 +39,9 @@ Geflasht werden nur `.bin`, `.hex`, `.uf2`, `.elf` und `.img` aus dem Artefaktor
 /data/jobs.json                                # Job-Definitionen
 ```
 
-Vollständige Anleitung, API-Übersicht und Beispielbefehle stehen in der README des Repositories.
+Ohne eigenes Kommando wird `esptool` aus `/opt/flashtools` verwendet (ersatzweise ein Binary im
+PATH oder `python3 -m esptool`). Das erkannte Kommando steht in der Fußzeile der Oberfläche – fehlt
+es, lässt es sich dort per Knopf nach `/data/pylibs` nachinstallieren.
+
+Vollständige Anleitung, API-Übersicht, Fehlersuche und Beispielbefehle stehen in der README des
+Repositories.
