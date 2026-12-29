@@ -1,0 +1,42 @@
+# Build Station
+
+Kompiliert Projekte aus Git, Archiven oder lokalen Ordnern und flasht die fertigen Binaries direkt –
+gesteuert über eine Weboberfläche in der Home-Assistant-Seitenleiste.
+
+## Optionen
+
+| Option | Standard | Bedeutung |
+| --- | --- | --- |
+| `output_dir` | `/share/build_station` | Ablage der Artefakte |
+| `workspace_dir` | `/data/workspace` | temporäre Arbeitskopien |
+| `max_concurrent` | `1` | parallele Builds |
+| `default_timeout` | `900` | Timeout in Sekunden |
+| `keep_runs` | `5` | aufbewahrte Läufe je Job |
+| `enable_native_builder` | `an` | Builder im Container erlauben |
+| `flash_enabled` | `an` | Flashen global erlauben |
+| `default_baud` | `460800` | Baudrate für esptool |
+| `log_level` | `info` | Log-Granularität |
+
+## Geräte
+
+`uart: true` und `usb: true` sind gesetzt, damit `/dev/ttyUSB*` und `/dev/ttyACM*` im Container
+erscheinen. Ein serieller Adapter kann immer nur von einem Prozess gleichzeitig genutzt werden.
+
+## Flashen
+
+Pro Job: Port (`auto` oder `/dev/…`), Artefakt (`auto` bevorzugt `firmware*`), Offset (Vielfaches von
+`0x1000`), Baudrate, optional vorher löschen und optional „automatisch nach Build“. Ohne eigenes
+Kommando wird `esptool write_flash` verwendet; für andere Ziele lässt sich ein freies Kommando mit
+`{file}`, `{port}`, `{offset}` und `{baud}` hinterlegen.
+
+Geflasht werden nur `.bin`, `.hex`, `.uf2`, `.elf` und `.img` aus dem Artefaktordner des Laufs.
+
+## Ablage
+
+```
+/share/build_station/<job>/<lauf>/artifacts/   # Ergebnis
+/share/build_station/<job>/<lauf>/build.log    # Log
+/data/jobs.json                                # Job-Definitionen
+```
+
+Vollständige Anleitung, API-Übersicht und Beispielbefehle stehen in der README des Repositories.

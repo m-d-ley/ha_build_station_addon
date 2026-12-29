@@ -1,0 +1,52 @@
+name: Build Station
+version: "1.0.0"
+slug: build_station
+description: >-
+  Kompiliert Projekte aus Git, Archiven oder lokalen Ordnern und legt die Ausgabe
+  lokal ab. Fertige Binaries lassen sich direkt über die Weboberfläche flashen.
+url: https://github.com/your-github-handle/build_station
+arch:
+  - aarch64
+  - amd64
+  - armv7
+startup: application
+boot: manual
+init: false
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:hammer-wrench
+panel_title: Build Station
+panel_admin: false
+stage: experimental
+uart: true
+usb: true
+docker_api: true
+map:
+  - share:rw
+  - config:ro
+  - ssl:ro
+watchdog: http://[HOST]:[PORT:8099]/api/health
+options:
+  output_dir: /share/build_station
+  workspace_dir: /data/workspace
+  max_concurrent: 1
+  default_timeout: 900
+  keep_runs: 5
+  enable_native_builder: true
+  docker_bin: docker
+  git_bin: git
+  flash_enabled: true
+  default_baud: 460800
+  log_level: info
+schema:
+  output_dir: str
+  workspace_dir: str
+  max_concurrent: int(1,8)
+  default_timeout: int(60,86400)
+  keep_runs: int(1,100)
+  enable_native_builder: bool
+  docker_bin: str
+  git_bin: str
+  flash_enabled: bool
+  default_baud: int(9600,2000000)
+  log_level: list(trace|debug|info|notice|warning|error|fatal)
