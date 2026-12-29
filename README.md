@@ -38,7 +38,7 @@ flowchart LR
 
 1. **Einstellungen → Add-ons → Add-on Store → ⋮ → Repositories**
 
-2. `https://github.com/m-d-ley/ha\_build\_station\_addon `hinzufügen.
+2. `https://github.com/m-d-ley/ha_build_station_addon `hinzufügen.
 
 3. „Build Station“ installieren, starten und öffnen (Seitenleiste oder Add-on-Seite).
 
