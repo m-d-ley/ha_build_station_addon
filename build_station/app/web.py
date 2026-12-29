@@ -47,9 +47,9 @@ CONTENT_TYPES = {
 }
 
 
-def install_command(settings: Settings, target: str) -> list[str]:
-    """Befehl zum Nachinstallieren von esptool in ein beschreibbares Verzeichnis."""
-    return [
+def install_commands(settings: Settings, target: str) -> list[list[str]]:
+    """Befehle zum Nachinstallieren von esptool – erst Wheels, dann Quelltext."""
+    common = [
         sys.executable,
         "-m",
         "pip",
@@ -62,6 +62,8 @@ def install_command(settings: Settings, target: str) -> list[str]:
         "esptool",
         "pyserial",
     ]
+    wheels_first = [*common[:6], "--only-binary=:all:", *common[6:]]
+    return [wheels_first, common]
 
 
 class ApiError(Exception):
@@ -231,25 +233,28 @@ class Api:
     def _run_esptool_install(self, target: str) -> None:
         log_path = Path(self.settings.data_dir) / "esptool-install.log"
         runner = ProcessRunner(log_path)
-        args = install_command(self.settings, target)
         _LOGGER.info("Installiere esptool nach %s", target)
         status = "failed"
         error = None
-        try:
-            returncode = runner.run(args, timeout=600)
+        mode = None
+        for attempt, args in enumerate(install_commands(self.settings, target), start=1):
+            try:
+                returncode = runner.run(args, timeout=600)
+            except Exception as err:  # noqa: BLE001 - nächster Versuch
+                error = f"Versuch {attempt}: {err}"
+                continue
             if returncode == 0:
                 status = "success"
-                if target not in sys.path:
-                    sys.path.append(target)
-                if target not in self.settings.flash_tool_paths:
-                    self.settings.flash_tool_paths = (
-                        *self.settings.flash_tool_paths,
-                        target,
-                    )
-            else:
-                error = f"pip endete mit Exit-Code {returncode}."
-        except Exception as err:  # noqa: BLE001 - Ergebnis soll immer sichtbar sein
-            error = str(err)
+                mode = "wheels" if attempt == 1 else "source"
+                error = None
+                break
+            error = f"Versuch {attempt} endete mit Exit-Code {returncode}."
+
+        if status == "success":
+            if target not in sys.path:
+                sys.path.append(target)
+            if target not in self.settings.flash_tool_paths:
+                self.settings.flash_tool_paths = (*self.settings.flash_tool_paths, target)
 
         try:
             tail = log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
@@ -265,6 +270,7 @@ class Api:
             "log": tail,
             "error": error,
             "target": target,
+            "mode": mode,
         }
         _LOGGER.info("esptool-Installation: %s (%s)", status, error or "ok")
 
