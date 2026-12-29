@@ -65,7 +65,9 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
     },
     "platformio": {
         "label": "PlatformIO",
-        "packages": ("platformio",),
+        # Obergrenze: Core 7 ändert die Paketverwaltung; die Platformdaten in
+        # /data/platformio sollen zu dem Core passen, der sie geschrieben hat.
+        "packages": ("platformio>=6.1.15,<7",),
         "hint": "Builds mit pio run",
     },
 }
@@ -127,6 +129,11 @@ class Api:
                 "GET",
                 re.compile(r"^/api/tools/(?P<tool>[a-z]+)/install$"),
                 self.tool_install_state,
+            ),
+            (
+                "POST",
+                re.compile(r"^/api/tools/platformio/reset$"),
+                self.reset_platformio,
             ),
             ("GET", re.compile(r"^/api/jobs$"), self.list_jobs),
             ("POST", re.compile(r"^/api/jobs$"), self.create_job),
@@ -222,6 +229,7 @@ class Api:
             "esptool_detail": esptool_diagnostics(self.settings),
             "platformio": platformio is not None,
             "platformio_command": " ".join(platformio) if platformio else None,
+            "platformio_core": self._platformio_core_info(),
             "installable": [
                 {
                     "name": name,
@@ -232,6 +240,83 @@ class Api:
                 for name, spec in TOOL_SPECS.items()
             ],
             "serial_ports": self.flasher.list_ports(),
+        }
+
+    def _platformio_versions(self) -> tuple[str | None, str | None]:
+        """Installierte Core-Version und die, die den Cache geschrieben hat."""
+        installed = None
+        try:
+            from importlib.metadata import version as dist_version
+
+            installed = dist_version("platformio")
+        except Exception:  # noqa: BLE001 - nicht installiert oder kein Metadatensatz
+            installed = None
+        marker = Path(self.settings.platformio_core_dir) / ".build_station_core"
+        cached = None
+        try:
+            cached = marker.read_text(encoding="utf-8").strip() or None
+        except OSError:
+            cached = None
+        return installed, cached
+
+    def _platformio_core_info(self) -> dict[str, Any]:
+        core = Path(self.settings.platformio_core_dir)
+        installed, cached = self._platformio_versions()
+        has_data = any((core / name).exists() for name in ("platforms", "packages"))
+        hint = None
+        if installed is None:
+            hint = None
+        elif has_data and cached is None:
+            hint = (
+                "PlatformIO-Daten liegen aus einer früheren Version vor. Passt der Build nicht "
+                "(z. B. KeyError 'tool-esptoolpy'), Daten zurücksetzen."
+            )
+        elif cached is not None and installed != cached:
+            hint = f"PlatformIO-Daten stammen von Version {cached}, installiert ist {installed}."
+        return {
+            "core_dir": str(core),
+            "version": installed,
+            "cached_version": cached,
+            "has_data": has_data,
+            "reset_hint": hint,
+        }
+
+    def reset_platformio(self, *, query, body) -> tuple[int, Any]:
+        """Löscht nur den PlatformIO-Cache (Plattformen, Pakete) unterhalb von /data."""
+        import shutil
+
+        data_dir = Path(self.settings.data_dir).resolve()
+        core = Path(self.settings.platformio_core_dir).expanduser()
+        try:
+            core = core.resolve()
+        except OSError as err:
+            raise ApiError(400, f"Pfad nicht auflösbar: {err}") from err
+        if core != data_dir and data_dir not in core.parents:
+            raise ApiError(
+                400,
+                f"{core} liegt nicht unter {data_dir} – aus Sicherheitsgründen nicht gelöscht.",
+            )
+
+        removed: list[str] = []
+        for name in ("platforms", "packages", ".cache", "lock", ".build_station_core"):
+            target = core / name
+            if target.is_dir():
+                shutil.rmtree(target, ignore_errors=True)
+                removed.append(name)
+            elif target.exists():
+                try:
+                    target.unlink()
+                    removed.append(name)
+                except OSError:
+                    pass
+        _LOGGER.warning(
+            "PlatformIO-Daten zurückgesetzt (%s): %s",
+            core,
+            ", ".join(removed) or "nichts vorhanden",
+        )
+        return 200, {
+            "reset": {"core_dir": str(core), "removed": removed},
+            "tools": self._tools(),
         }
 
     def _install_target(self) -> str:
@@ -648,6 +733,22 @@ def main() -> int:
         " ".join(esptool) if esptool else "esptool NICHT gefunden (eigenes Kommando nötig)",
     )
     _LOGGER.debug("Flash-Diagnose: %s", esptool_diagnostics(settings))
+    if resolve_platformio(settings) is not None:
+        installed, cached = api._platformio_versions()
+        core = Path(settings.platformio_core_dir)
+        try:
+            core.mkdir(parents=True, exist_ok=True)
+            (core / ".build_station_core").write_text(installed or "unbekannt", encoding="utf-8")
+        except OSError as err:  # pragma: no cover - nur ohne Schreibrechte
+            _LOGGER.debug("PlatformIO-Version nicht notierbar: %s", err)
+        if installed and cached and cached != installed:
+            _LOGGER.warning(
+                "PlatformIO %s nutzt Daten von %s – bei Fehlern (KeyError 'tool-…') "
+                "die PlatformIO-Daten in der Oberfläche zurücksetzen",
+                installed,
+                cached,
+            )
+
     if settings.auto_install_flash_tools:
         for name in TOOL_SPECS:
             if api._tool_available(name)[0]:

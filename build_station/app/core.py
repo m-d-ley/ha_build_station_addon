@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 APP_NAME = "Build Station"
-VERSION = "1.0.6"
+VERSION = "1.0.7"
 
 # Standard-Befehl, wenn im Formular keiner angegeben wird: PlatformIO-Projekt
 # bauen und die Firmware in den Ausgabeordner kopieren.
@@ -45,6 +45,7 @@ ENV_OVERRIDES = {
     "BUILD_STATION_ESPTOOL_MODULE": "esptool_module",
     "BUILD_STATION_FLASH_TOOL_PATHS": "flash_tool_paths",
     "BUILD_STATION_TOOL_PATHS": "tool_paths",
+    "BUILD_STATION_PLATFORMIO_CORE_DIR": "platformio_core_dir",
     "BUILD_STATION_MAX_CONCURRENT": "max_concurrent",
     "BUILD_STATION_DEFAULT_TIMEOUT": "default_timeout",
     "BUILD_STATION_DEFAULT_BAUD": "default_baud",
@@ -108,6 +109,7 @@ class Settings:
     flash_tool_paths: tuple[str, ...] = ("/opt/flashtools",)
     esptool_module: str = "esptool"
     tool_paths: tuple[str, ...] = DEFAULT_TOOL_PATHS
+    platformio_core_dir: str = "/data/platformio"
     log_level: str = "info"
     ingress_port: int = 8099
 
@@ -170,6 +172,9 @@ class Settings:
             port_globs=port_globs,
             flash_tool_paths=flash_tool_paths,
             tool_paths=tool_paths,
+            platformio_core_dir=str(
+                raw.get("platformio_core_dir") or "/data/platformio"
+            ),
             esptool_module=str(raw.get("esptool_module") or "esptool"),
             log_level=str(raw.get("log_level") or "info"),
             ingress_port=_as_int(raw.get("ingress_port"), 8099, minimum=1, maximum=65535),
@@ -197,6 +202,7 @@ class Settings:
             "flash_tool_paths": list(self.flash_tool_paths),
             "tool_paths": list(self.tool_paths),
             "default_build_command": DEFAULT_BUILD_COMMAND,
+            "platformio_core_dir": self.platformio_core_dir,
             "esptool_module": self.esptool_module,
             "log_level": self.log_level,
             "ingress_port": self.ingress_port,

@@ -329,13 +329,32 @@ class BuildManager:
         returncode = runner.run(args, cwd=project_root, env=env, timeout=job.timeout)
         run.returncode = returncode
         if returncode != 0:
-            raise SourceError(f"Build-Befehl endete mit Exit-Code {returncode}.")
+            raise SourceError(self._failure_reason(run, returncode))
 
         count = sum(1 for path in out_dir.rglob("*") if path.is_file())
         runner.write(
             f"=== Build abgeschlossen in {time.time() - started:.1f}s, "
             f"{count} Datei(en) in {out_dir} ==="
         )
+
+    def _failure_reason(self, run: Run, returncode: int) -> str:
+        """Ergänzt bei bekannten Fehlerbildern einen Hinweis auf die Ursache."""
+        message = f"Build-Befehl endete mit Exit-Code {returncode}."
+        if run.run_dir is None:
+            return message
+        try:
+            log = (run.run_dir / "build.log").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return message
+        if "KeyError: 'tool-" in log or "KeyError: \"tool-" in log:
+            return (
+                message
+                + " Die PlatformIO-Daten in "
+                + str(self.settings.platformio_core_dir)
+                + " passen nicht zur installierten Version – über "
+                + "„PlatformIO-Daten zurücksetzen“ neu laden lassen."
+            )
+        return message
 
     def _build_env(
         self,
@@ -378,7 +397,7 @@ class BuildManager:
             env["PYTHONPATH"] = os.pathsep.join([*python_dirs, *current])
 
         # PlatformIO lädt Plattformen/Toolchains sonst bei jedem Lauf neu herunter.
-        env.setdefault("PLATFORMIO_CORE_DIR", str(Path(self.settings.data_dir) / "platformio"))
+        env.setdefault("PLATFORMIO_CORE_DIR", self.settings.platformio_core_dir)
         return env
 
     def _docker_args(self, job: Job, project_root: Path, out_dir: Path) -> list[str]:
