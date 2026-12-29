@@ -113,6 +113,11 @@ def main() -> int:
     check("platformio" in text, "PlatformIO wird mitinstalliert")
     check("ln -sf" in text, "pio wird auf den PATH verlinkt")
     check("PLATFORMIO_CORE_DIR" in text, "PlatformIO-Cache liegt auf /data")
+    check(
+        'platformio>=6.1.15,<7' in text,
+        "PlatformIO-Version begrenzt (Core-Daten bleiben kompatibel)",
+    )
+    check("slim-bookworm" in text, "Debian/glibc als Basis (PlatformIO-Toolchains)")
     check("PYTHONPATH=/opt/flashtools" in text, "PYTHONPATH gesetzt")
 
     print("\n[2] Erfolgsfall: Wheels verfügbar")

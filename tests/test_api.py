@@ -97,6 +97,7 @@ def main() -> int:
             flash_enabled=True,
             port_globs=(str(tmp / "dev" / "ttyUSB*"),),
             default_timeout=30,
+            platformio_core_dir=str(tmp / "data" / "platformio"),
         )
         settings.ensure_dirs()
         manager = BuildManager(settings)
@@ -314,6 +315,35 @@ print("Successfully installed esptool-4.8.1")
             check(payload["tools"]["platformio"] is True, "pio danach erkannt")
             code, raw, _ = request(base, "/api/tools/unbekannt/install")
             check(code == 404, f"unbekanntes Werkzeug 404 (ist {code})")
+
+            print("\n[6c] PlatformIO-Daten zurücksetzen")
+            core = tmp / "data" / "platformio"
+            (core / "platforms" / "espressif32").mkdir(parents=True, exist_ok=True)
+            (core / "packages" / "tool-esptoolpy").mkdir(parents=True, exist_ok=True)
+            (core / ".build_station_core").write_text("6.1.14", encoding="utf-8")
+            code, raw, _ = request(base, "/api/tools")
+            payload = as_json(raw)
+            info = payload["tools"]["platformio_core"]
+            check(info["cached_version"] == "6.1.14", f"Version im Cache erkannt ({info['cached_version']})")
+            check(
+                info["reset_hint"] is not None or info["version"] is None,
+                "Hinweis gemeldet, wenn Versionen abweichen",
+            )
+
+            code, raw, _ = request(base, "/api/tools/platformio/reset", method="POST")
+            payload = as_json(raw)
+            check(code == 200, f"Zurücksetzen erlaubt (ist {code})")
+            check(set(payload["reset"]["removed"]) >= {"platforms", "packages"}, f"gelöscht: {payload['reset']['removed']}")
+            check(not (core / "platforms").exists(), "Plattformen entfernt")
+            check(core.is_dir(), "Core-Verzeichnis bleibt bestehen")
+
+            saved = settings.platformio_core_dir
+            settings.platformio_core_dir = "/etc"
+            try:
+                code, raw, _ = request(base, "/api/tools/platformio/reset", method="POST")
+                check(code == 400, f"Pfad außerhalb /data wird abgelehnt (ist {code})")
+            finally:
+                settings.platformio_core_dir = saved
 
             print("\n[7] Fehlerfälle")
             code, raw, _ = request(base, "/api/gibt-es-nicht")

@@ -64,6 +64,7 @@ def main() -> int:
             default_keep_runs=2,
             port_globs=(),
             tool_paths=(str(tools),),
+            platformio_core_dir=str(tmp / "data" / "pio-core"),
         )
         settings.ensure_dirs()
         manager = BuildManager(settings)
@@ -101,8 +102,8 @@ def main() -> int:
             "Werkzeug-Verzeichnis in PYTHONPATH",
         )
         check(
-            env.get("PLATFORMIO_CORE_DIR", "").endswith("platformio"),
-            f"PlatformIO-Cache gesetzt ({env.get('PLATFORMIO_CORE_DIR')})",
+            env.get("PLATFORMIO_CORE_DIR") == str(tmp / "data" / "pio-core"),
+            f"PlatformIO-Cache aus den Einstellungen ({env.get('PLATFORMIO_CORE_DIR')})",
         )
 
         print("\n[3] Echter Lauf mit dem Standard-Befehl")
@@ -115,6 +116,45 @@ def main() -> int:
         log = manager.log_slice(run.run_id, 0)["chunk"]
         check("command not found" not in log, "kein 'command not found' im Log")
         check("pio run" in log, "pio wurde ausgeführt")
+
+    with tempfile.TemporaryDirectory() as tmp2_str:
+        tmp2 = Path(tmp2_str)
+        broken_tools = tmp2 / "tools"
+        (broken_tools / "bin").mkdir(parents=True)
+        broken = broken_tools / "bin" / "pio"
+        broken.write_text(
+            "#!/bin/sh\necho \"KeyError: 'tool-esptoolpy'\" >&2\nexit 1\n", encoding="utf-8"
+        )
+        broken.chmod(0o755)
+        settings2 = Settings(
+            data_dir=tmp2 / "data",
+            output_dir=tmp2 / "out",
+            workspace_dir=tmp2 / "ws",
+            default_timeout=30,
+            port_globs=(),
+            tool_paths=(str(broken_tools),),
+            platformio_core_dir=str(tmp2 / "data" / "pio-core"),
+        )
+        settings2.ensure_dirs()
+        manager2 = BuildManager(settings2)
+        project2 = tmp2 / "projekt"
+        project2.mkdir()
+        job2 = manager2.add_job(
+            {
+                "name": "Kaputt",
+                "source_type": "local",
+                "source_url": str(project2),
+                "builder": "native",
+                "command": "",
+            }
+        )
+        run2 = manager2.wait(manager2.start(job2.id), timeout=30)
+        print("\n[4] Fehlerbild KeyError nennt die Ursache")
+        check(run2.status == "failed", f"Lauf schlägt fehl (ist {run2.status})")
+        check(
+            "zurücksetzen" in (run2.error or ""),
+            f"Hinweis auf das Zurücksetzen ({run2.error})",
+        )
 
     print("\n=====================================")
     if FAILS:
