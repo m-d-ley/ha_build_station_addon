@@ -223,7 +223,59 @@ def main() -> int:
             payload = as_json(raw)
             check("(100 %)" in payload["chunk"], "Flash-Log enthält Fortschritt")
 
-            print("\n[6] Fehlerfälle")
+            print("\n[6] esptool nachinstallieren")
+            import app.web as web_module
+
+            fake_installer = tmp / "fake_pip.py"
+            fake_installer.write_text(
+                '''import sys
+from pathlib import Path
+
+target = Path(sys.argv[1])
+(target / "bin").mkdir(parents=True, exist_ok=True)
+cli = target / "bin" / "esptool"
+cli.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+cli.chmod(0o755)
+print("Successfully installed esptool-4.8.1")
+''',
+                encoding="utf-8",
+            )
+            original_command = web_module.install_command
+            web_module.install_command = lambda settings, target: [
+                sys.executable,
+                str(fake_installer),
+                target,
+            ]
+            try:
+                code, raw, _ = request(base, "/api/tools/esptool/install", method="POST")
+                check(code == 202, f"Installation gestartet (ist {code})")
+
+                payload = {}
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    code, raw, _ = request(base, "/api/tools/esptool/install")
+                    payload = as_json(raw)
+                    if payload["install"]["status"] != "running":
+                        break
+                    time.sleep(0.1)
+
+                check(
+                    payload["install"]["status"] == "success",
+                    f"Installation erfolgreich (ist {payload['install']['status']}: {payload['install'].get('error')})",
+                )
+                check(payload["tools"]["esptool"] is True, "esptool danach erkannt")
+                check(
+                    str(payload["tools"]["esptool_command"]).endswith("esptool"),
+                    f"Kommando gemeldet ({payload['tools'].get('esptool_command')})",
+                )
+                check(
+                    str(payload["install"]["target"]).endswith("pylibs"),
+                    f"Zielverzeichnis unter /data ({payload['install']['target']})",
+                )
+            finally:
+                web_module.install_command = original_command
+
+            print("\n[7] Fehlerfälle")
             code, raw, _ = request(base, "/api/gibt-es-nicht")
             check(code == 404, f"unbekannter Endpunkt 404 (ist {code})")
             code, raw, _ = request(base, "/api/jobs", method="DELETE")
@@ -235,7 +287,7 @@ def main() -> int:
             )
             check(code == 400, "nicht-JSON ergibt 400")
 
-            print("\n[7] Löschen")
+            print("\n[8] Löschen")
             code, raw, _ = request(base, f"/api/jobs/{job_id}?delete_files=1", method="DELETE")
             check(code == 200, f"Job gelöscht (ist {code})")
             check(not (tmp / "out" / job_id).exists(), "Ausgabedateien entfernt")

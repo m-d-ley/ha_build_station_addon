@@ -68,6 +68,10 @@ def main() -> int:
         check(settings.workspace_dir == data_dir / "workspace", "workspace_dir abgeleitet")
         check(settings.default_keep_runs == 7, "keep_runs übernommen")
         check(settings.port_globs == ("/dev/ttyUSB*", "/dev/ttyACM*"), "port_globs geparst")
+        check(
+            settings.flash_tool_paths == ("/opt/flashtools",),
+            "Standard-Pfad für Flash-Werkzeuge",
+        )
         settings.ensure_dirs()
         check((data_dir / "workspace").is_dir(), "Verzeichnisse angelegt")
 
@@ -81,14 +85,20 @@ def main() -> int:
     print("\n[2] Umgebungsvariablen überschreiben Optionen")
     os.environ["BUILD_STATION_MAX_CONCURRENT"] = "2"
     os.environ["BUILD_STATION_OUTPUT_DIR"] = "/tmp/bs-out"
+    os.environ["BUILD_STATION_FLASH_TOOL_PATHS"] = "/tmp/tools-a,/tmp/tools-b"
     try:
         with tempfile.TemporaryDirectory() as tmp:
             settings = load_settings(tmp)
             check(settings.max_concurrent == 2, "env max_concurrent wirkt")
             check(str(settings.output_dir) == "/tmp/bs-out", "env output_dir wirkt")
+            check(
+                settings.flash_tool_paths == ("/tmp/tools-a", "/tmp/tools-b"),
+                "env flash_tool_paths wirkt",
+            )
     finally:
         os.environ.pop("BUILD_STATION_MAX_CONCURRENT", None)
         os.environ.pop("BUILD_STATION_OUTPUT_DIR", None)
+        os.environ.pop("BUILD_STATION_FLASH_TOOL_PATHS", None)
 
     print("\n[3] Offsets")
     check(normalize_offset("0x1000") == "0x1000", "hex bleibt hex")

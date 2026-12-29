@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT.parent / "build_station"))
 
 from app.builder import BuildManager  # noqa: E402
 from app.core import FlashConfig, FlashError, Job, Settings  # noqa: E402
-from app.flasher import FlashManager, resolve_esptool  # noqa: E402
+from app.flasher import FlashManager, esptool_diagnostics, resolve_esptool  # noqa: E402
 
 FAILS: list[str] = []
 
@@ -267,34 +267,54 @@ print("Hash of data verified.")
 
         print("\n[10] esptool-Aufruf auflösen")
         base, settings, manager, flasher = make_env(tmp, "resolve")
-        module_settings = Settings(
-            data_dir=base / "data",
-            output_dir=base / "out",
-            workspace_dir=base / "ws",
-            esptool_module="json",
+
+        tool_root = base / "flashtools"
+        (tool_root / "bin").mkdir(parents=True)
+        tool_cli = write_cli(tool_root / "bin" / "esptool")
+
+        def settings_for(**overrides):
+            kwargs = {
+                "data_dir": base / "data",
+                "output_dir": base / "out",
+                "workspace_dir": base / "ws",
+                "flash_tool_paths": (),
+                "esptool_module": "gibt_es_nicht",
+            }
+            kwargs.update(overrides)
+            return Settings(**kwargs)
+
+        check(
+            resolve_esptool(settings_for(flash_tool_paths=(str(tool_root),))) == [str(tool_cli)],
+            "CLI aus flash_tool_paths hat Vorrang",
         )
         check(
-            resolve_esptool(module_settings) == [sys.executable, "-m", "json"],
-            "vorhandenes Modul wird bevorzugt",
+            resolve_esptool(settings_for(esptool_module="unittest"))
+            == [sys.executable, "-m", "unittest"],
+            "Modul mit __main__ wird per -m genutzt",
         )
-        missing = Settings(
-            data_dir=base / "data",
-            output_dir=base / "out",
-            workspace_dir=base / "ws",
-            esptool_module="gibt_es_nicht",
+        check(
+            resolve_esptool(settings_for(esptool_module="json")) is None,
+            "Modul ohne __main__ ergibt None (kein kaputter -m-Aufruf)",
         )
-        check(resolve_esptool(missing) is None, "ohne Modul und CLI: None")
+        check(resolve_esptool(settings_for()) is None, "ohne Modul und CLI: None")
 
-        cli_dir = base / "bin"
-        cli = write_cli(cli_dir / "esptool")
+        diagnostics = esptool_diagnostics(settings_for(esptool_module="gibt_es_nicht"))
+        check(diagnostics["command"] is None, "Diagnose meldet fehlendes Werkzeug")
+        check(diagnostics["module_found"] is False, "Diagnose enthält Modulstatus")
+
+        print("\n[11] Flashen über esptool-CLI inklusive Erase")
+        path_dir = base / "bin"
+        path_cli = write_cli(path_dir / "esptool")
+        log_file = base / "args.jsonl"
+        os.environ["FAKE_ESPTOOL_LOG"] = str(log_file)
         old_path = os.environ.get("PATH", "")
-        os.environ["PATH"] = f"{cli_dir}{os.pathsep}{old_path}"
+        os.environ["PATH"] = f"{path_dir}{os.pathsep}{old_path}"
         try:
-            check(resolve_esptool(missing) == [str(cli)], "CLI im PATH wird gefunden")
+            check(
+                resolve_esptool(settings_for()) == [str(path_cli)],
+                "CLI im PATH wird gefunden",
+            )
 
-            print("\n[11] Flashen über esptool-CLI inklusive Erase")
-            log_file = base / "args.jsonl"
-            os.environ["FAKE_ESPTOOL_LOG"] = str(log_file)
             job = make_job(
                 manager,
                 {"enabled": True, "offset": "0x1000", "baud": 115200, "erase": True},
