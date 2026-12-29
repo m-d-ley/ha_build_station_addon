@@ -233,6 +233,14 @@ Wichtig für eigene Befehle: Das Add-on legt `/opt/flashtools/bin`, `/opt/pio/bi
 `pio run` funktioniert deshalb ohne Pfadangabe. Plattformen und Toolchains landen in
 `/data/platformio` (`PLATFORMIO_CORE_DIR`) und werden nicht bei jedem Lauf neu geladen.
 
+**`KeyError: 'tool-esptoolpy'` (oder ein anderer `tool-…`-Schlüssel)**
+
+Die Platformdaten in `/data/platformio` passen nicht zur installierten PlatformIO-Version – typisch
+nach einem Wechsel der Basis (Alpine → Debian) oder nach einem abgebrochenen Download. Im Banner
+steht dann ein Hinweis mit dem Knopf **„PlatformIO-Daten zurücksetzen"**; alternativ
+`POST /api/tools/platformio/reset`. Gelöscht werden nur `platforms`, `packages`, `.cache` und `lock`
+innerhalb von `/data` – der nächste Build lädt sie neu (dauert einige Minuten).
+
 **„esptool nicht verfügbar"**
 
 Ab 1.0.4 installiert das Add-on esptool beim Start selbst nach, wenn es im Image fehlt. Im Log steht

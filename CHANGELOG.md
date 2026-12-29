@@ -4,6 +4,28 @@ Alle nennenswerten Änderungen an diesem Add-on. Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.7] - 2026-12-30
+
+### Behoben
+
+- **`KeyError: 'tool-esptoolpy'`.** Die Platformdaten in `/data/platformio` stammten von einem anderen
+  (älteren, noch auf Alpine gelaufenen) PlatformIO-Core als dem jetzt installierten: Die Platform
+  fragt ein Paket ab, das ihre eigene Paketliste nicht kennt. Abhilfe schafft ein sauberer Cache.
+  - Die PlatformIO-Version ist im Image auf `>=6.1.15,<7` begrenzt, damit Core und Platformdaten
+    zusammenpassen.
+  - Der Core schreibt beim Start seine Version nach `/data/platformio/.build_station_core`; weicht
+    sie von der installierten ab, erscheint im Banner ein Hinweis mit dem Knopf
+    **„PlatformIO-Daten zurücksetzen"** (`POST /api/tools/platformio/reset`). Gelöscht werden nur
+    `platforms`, `packages`, `.cache` und `lock` – und nur innerhalb von `/data`.
+  - Schlägt ein Build mit `KeyError: 'tool-…'` fehl, nennt die Fehlermeldung jetzt die Ursache und
+    den Ausweg, statt nur „Exit-Code 1".
+
+### Hinweis
+
+- Nach dem Wechsel von Alpine auf Debian (1.0.6) sollte der PlatformIO-Cache **einmal** zurückgesetzt
+  werden: Die dort liegenden Pakete wurden unter musl entpackt. Der Knopf erscheint automatisch,
+  sobald `/data/platformio` Daten ohne Versionsvermerk enthält.
+
 ## [1.0.6] - 2026-12-29
 
 ### Behoben
