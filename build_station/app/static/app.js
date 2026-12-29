@@ -29,7 +29,7 @@ const state = {
   runs: [],
   selectedRun: null,
   artifacts: [],
-  install: { status: null, log: '', error: null, target: null, timer: null },
+  install: { status: null, log: '', error: null, target: null, mode: null, timer: null, probed: false },
   log: { runId: null, offset: 0, status: null, timer: null },
   flash: { id: null, jobId: null, runId: null, offset: 0, status: null, progress: 0, timer: null },
   toastTimer: null,
@@ -117,6 +117,7 @@ async function loadAll(silent = false) {
     state.tools = data.tools || null;
     if (!silent) render();
     else if (state.view.name === "list" || state.view.name === "detail") render();
+    maybeDetectInstall();
   } catch (err) {
     showToast(`Laden fehlgeschlagen: ${err.message}`);
   }
@@ -155,13 +156,27 @@ function render() {
 function renderBanner() {
   const banner = $("banner");
   const notes = [];
+  let action = "";
+  let detail = "";
   if (state.tools) {
     if (!state.tools.git) notes.push("git fehlt im Container – Git-Quellen funktionieren nicht.");
     if (!state.tools.docker) notes.push("Docker-CLI fehlt – der Docker-Builder steht nicht bereit.");
     if (state.settings && state.settings.flash_enabled && !state.tools.esptool) {
-      notes.push(
-        "esptool nicht verfügbar – Add-on neu bauen/aktualisieren oder ein eigenes Flash-Kommando im Job hinterlegen."
-      );
+      const install = state.install || {};
+      if (install.status === "running") {
+        notes.push("esptool fehlt – Installation läuft (meist unter einer Minute).");
+      } else if (install.status === "failed") {
+        notes.push(`esptool fehlt – Installation fehlgeschlagen: ${install.error || "unbekannt"}.`);
+        action = '<button class="small" data-action="install-esptool">erneut versuchen</button>';
+      } else {
+        notes.push("esptool fehlt – Flash-Werkzeug noch nicht installiert.");
+        action = '<button class="small" data-action="install-esptool">esptool installieren</button>';
+      }
+      if (install.log) {
+        detail =
+          '<details class="banner-details"><summary>Ausgabe der Installation</summary>' +
+          `<pre class="banner-log">${esc(String(install.log).slice(-4000))}</pre></details>`;
+      }
     }
     if (!state.tools.serial_ports.length) {
       notes.push("Kein serielles Gerät gefunden (USB-Kabel/Adapter prüfen).");
@@ -173,7 +188,8 @@ function renderBanner() {
   }
   banner.classList.remove("hidden");
   banner.classList.toggle("error", Boolean(state.tools && (!state.tools.git || !state.tools.docker)));
-  banner.textContent = notes.join(" ");
+  banner.innerHTML =
+    `<div class="banner-row"><span>${notes.map(esc).join(" ")}</span>${action}</div>` + detail;
 }
 
 function renderTools() {
@@ -184,11 +200,12 @@ function renderTools() {
   if (install.status === "running") {
     extra = " · Installation läuft …";
   } else if (install.status === "failed") {
-    extra = ` · Installation fehlgeschlagen: ${esc(install.error || "unbekannt")}`;
+    extra = ` · Installation fehlgeschlagen: ${esc(install.error || "unbekannt")} ` +
+      '<button class="small" data-action="install-esptool">erneut</button>';
   } else if (state.settings.flash_enabled && !state.tools.esptool) {
     extra = ' · <button class="small" data-action="install-esptool">esptool installieren</button>';
   } else if (install.status === "success") {
-    extra = ` · Installation erfolgreich (${esc(install.target || "")})`;
+    extra = ` · Installation erfolgreich (${esc(install.mode || "installiert")} → ${esc(install.target || "")})`;
   }
   $("foot-tools").innerHTML =
     `Ablage: ${esc(state.settings.output_dir)} · Ports: ${esc(ports)} · ` +
@@ -885,10 +902,28 @@ async function deleteJob(jobId) {
 }
 
 /* ------------------------------------------------------- esptool nachinstallieren */
+/* Beim Laden prüfen, ob schon eine (automatische) Installation läuft. */
+async function maybeDetectInstall() {
+  if (!state.tools || !state.settings) return;
+  if (state.tools.esptool || state.install.probed || state.install.status) return;
+  if (!state.settings.flash_enabled) return;
+  state.install.probed = true;
+  try {
+    const data = await api("api/tools/esptool/install");
+    const timer = state.install.timer;
+    state.install = { ...state.install, ...(data.install || {}), timer };
+    state.tools = data.tools || state.tools;
+    render();
+    if (state.install.status === "running") pollInstall();
+  } catch {
+    /* ältere API ohne Installationsendpunkt */
+  }
+}
+
 async function installEsptool() {
   try {
     const data = await api("api/tools/esptool/install", { method: "POST" });
-    state.install = { ...(data.install || {}), timer: null };
+    state.install = { ...state.install, ...(data.install || {}), timer: null, probed: true };
     render();
     pollInstall();
   } catch (err) {
@@ -902,7 +937,7 @@ function pollInstall() {
     try {
       const data = await api("api/tools/esptool/install");
       const timer = state.install.timer;
-      state.install = { ...(data.install || {}), timer };
+      state.install = { ...state.install, ...(data.install || {}), timer };
       state.tools = data.tools || state.tools;
       if (state.install.status !== "running") {
         if (state.install.timer) clearInterval(state.install.timer);

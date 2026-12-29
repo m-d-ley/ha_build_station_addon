@@ -100,6 +100,25 @@ main { padding: 18px; max-width: 1120px; margin: 0 auto; display: grid; gap: 14p
 }
 .banner.error { border-left-color: var(--err); }
 .banner code { font-family: var(--mono); font-size: .8rem; }
+.banner-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.banner-row > span { flex: 1 1 260px; }
+.banner button.small { flex: 0 0 auto; }
+.banner-details { margin-top: 8px; }
+.banner-details summary { cursor: pointer; font-size: .8rem; opacity: .8; }
+.banner-log {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  max-height: 240px;
+  overflow: auto;
+  background: rgba(0, 0, 0, .28);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: .74rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 
 .card {
   background: var(--surface);
