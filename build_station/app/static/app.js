@@ -20,6 +20,32 @@ const SOURCE_LABEL = {
 
 const FINAL = ["success", "failed", "cancelled"];
 
+/* Startwerte für das Befehlsfeld – ein Klick ersetzt den Inhalt. */
+const COMMAND_PRESETS = [
+  {
+    id: "pio",
+    label: "PlatformIO",
+    command: 'pio run && cp .pio/build/*/firmware.bin "$OUT/"',
+  },
+  {
+    id: "arduino",
+    label: "arduino-cli",
+    command:
+      'arduino-cli compile --fqbn esp32:esp32:esp32 --output-dir "$OUT" .',
+  },
+  {
+    id: "cmake",
+    label: "CMake/Make",
+    command:
+      'cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j"$(nproc)" && cp build/*.bin "$OUT/" 2>/dev/null || true',
+  },
+  {
+    id: "npm",
+    label: "npm",
+    command: 'npm ci && npm run build && cp -r dist/. "$OUT/"',
+  },
+];
+
 const state = {
   jobs: [],
   settings: null,
@@ -29,7 +55,7 @@ const state = {
   runs: [],
   selectedRun: null,
   artifacts: [],
-  install: { status: null, log: '', error: null, target: null, mode: null, timer: null, probed: false },
+  installs: {},
   log: { runId: null, offset: 0, status: null, timer: null },
   flash: { id: null, jobId: null, runId: null, offset: 0, status: null, progress: 0, timer: null },
   toastTimer: null,
@@ -161,20 +187,22 @@ function renderBanner() {
   if (state.tools) {
     if (!state.tools.git) notes.push("git fehlt im Container – Git-Quellen funktionieren nicht.");
     if (!state.tools.docker) notes.push("Docker-CLI fehlt – der Docker-Builder steht nicht bereit.");
-    if (state.settings && state.settings.flash_enabled && !state.tools.esptool) {
-      const install = state.install || {};
+    for (const spec of state.tools.installable || []) {
+      if (spec.available) continue;
+      const install = toolInstall(spec.name);
+      const label = spec.label;
       if (install.status === "running") {
-        notes.push("esptool fehlt – Installation läuft (meist unter einer Minute).");
+        notes.push(`${label} fehlt – Installation läuft (meist unter einer Minute).`);
       } else if (install.status === "failed") {
-        notes.push(`esptool fehlt – Installation fehlgeschlagen: ${install.error || "unbekannt"}.`);
-        action = '<button class="small" data-action="install-esptool">erneut versuchen</button>';
+        notes.push(`${label} fehlt – Installation fehlgeschlagen: ${install.error || "unbekannt"}.`);
+        action += `<button class="small" data-action="install-tool" data-tool="${esc(spec.name)}">${esc(label)} erneut installieren</button>`;
       } else {
-        notes.push("esptool fehlt – Flash-Werkzeug noch nicht installiert.");
-        action = '<button class="small" data-action="install-esptool">esptool installieren</button>';
+        notes.push(`${label} fehlt – ${esc(spec.hint || "Werkzeug nicht installiert")}.`);
+        action += `<button class="small" data-action="install-tool" data-tool="${esc(spec.name)}">${esc(label)} installieren</button>`;
       }
       if (install.log) {
-        detail =
-          '<details class="banner-details"><summary>Ausgabe der Installation</summary>' +
+        detail +=
+          `<details class="banner-details"><summary>Ausgabe der Installation (${esc(label)})</summary>` +
           `<pre class="banner-log">${esc(String(install.log).slice(-4000))}</pre></details>`;
       }
     }
@@ -195,22 +223,29 @@ function renderBanner() {
 function renderTools() {
   if (!state.tools || !state.settings) return;
   const ports = state.tools.serial_ports.map((port) => port.device).join(", ") || "keine";
-  const install = state.install || {};
-  let extra = "";
-  if (install.status === "running") {
-    extra = " · Installation läuft …";
-  } else if (install.status === "failed") {
-    extra = ` · Installation fehlgeschlagen: ${esc(install.error || "unbekannt")} ` +
-      '<button class="small" data-action="install-esptool">erneut</button>';
-  } else if (state.settings.flash_enabled && !state.tools.esptool) {
-    extra = ' · <button class="small" data-action="install-esptool">esptool installieren</button>';
-  } else if (install.status === "success") {
-    extra = ` · Installation erfolgreich (${esc(install.mode || "installiert")} → ${esc(install.target || "")})`;
+
+  const parts = [`Ablage: ${esc(state.settings.output_dir)}`, `Ports: ${esc(ports)}`];
+  parts.push(`git ${state.tools.git ? "ok" : "fehlt"}`);
+  parts.push(`docker ${state.tools.docker ? "ok" : "fehlt"}`);
+  parts.push(`esptool ${esc(state.tools.esptool_command || "nicht verfügbar")}`);
+  parts.push(`pio ${esc(state.tools.platformio_command || "nicht verfügbar")}`);
+
+  for (const spec of state.tools.installable || []) {
+    if (spec.available) continue;
+    const install = toolInstall(spec.name);
+    if (install.status === "running") {
+      parts.push(`${esc(spec.label)}: Installation läuft …`);
+    } else if (install.status === "success") {
+      parts.push(
+        `${esc(spec.label)}: installiert (${esc(install.mode || "ok")} → ${esc(install.target || "")})`
+      );
+    } else {
+      parts.push(
+        `<button class="small" data-action="install-tool" data-tool="${esc(spec.name)}">${esc(spec.label)} installieren</button>`
+      );
+    }
   }
-  $("foot-tools").innerHTML =
-    `Ablage: ${esc(state.settings.output_dir)} · Ports: ${esc(ports)} · ` +
-    `git ${state.tools.git ? "ok" : "fehlt"} · docker ${state.tools.docker ? "ok" : "fehlt"} · ` +
-    `esptool ${esc(state.tools.esptool_command || "nicht verfügbar")}${extra}`;
+  $("foot-tools").innerHTML = parts.join(" · ");
 }
 
 function renderList() {
@@ -360,10 +395,17 @@ function renderForm() {
         </label>
       </div>
       <label class="field"><span>Build-Befehl</span>
-        <textarea name="command" required placeholder='pio run && cp .pio/build/*/firmware.bin "$OUT/"'>${esc(
+        <textarea name="command" placeholder='pio run && cp .pio/build/*/firmware.bin "$OUT/"'>${esc(
           form.command
         )}</textarea>
       </label>
+      <div class="presets">
+        <span class="presets-label">Vorlage:</span>
+        ${COMMAND_PRESETS.map(
+          (preset) =>
+            `<button type="button" class="small" data-action="preset" data-preset="${esc(preset.id)}">${esc(preset.label)}</button>`
+        ).join("")}
+      </div>
       <div class="hint">
         Platzhalter: <code>$SRC</code> Projektordner, <code>$OUT</code> Zielordner für Artefakte
         (im Container <code>/src</code> und <code>/out</code>). Alles in <code>$OUT</code> wird
@@ -743,7 +785,9 @@ function openForm(job) {
         subdir: "",
         builder: "native",
         image: "",
-        command: "",
+        command:
+          (state.settings && state.settings.default_build_command) ||
+          COMMAND_PRESETS[0].command,
         network: "bridge",
         env: {},
         timeout: (state.settings && state.settings.default_timeout) || 900,
@@ -901,61 +945,76 @@ async function deleteJob(jobId) {
   }
 }
 
-/* ------------------------------------------------------- esptool nachinstallieren */
+/* ------------------------------------------------------- Werkzeuge nachinstallieren */
+function toolInstall(name) {
+  return state.installs[name] || {};
+}
+
 /* Beim Laden prüfen, ob schon eine (automatische) Installation läuft. */
 async function maybeDetectInstall() {
   if (!state.tools || !state.settings) return;
-  if (state.tools.esptool || state.install.probed || state.install.status) return;
-  if (!state.settings.flash_enabled) return;
-  state.install.probed = true;
-  try {
-    const data = await api("api/tools/esptool/install");
-    const timer = state.install.timer;
-    state.install = { ...state.install, ...(data.install || {}), timer };
-    state.tools = data.tools || state.tools;
-    render();
-    if (state.install.status === "running") pollInstall();
-  } catch {
-    /* ältere API ohne Installationsendpunkt */
+  const specs = state.tools.installable || [];
+  for (const spec of specs) {
+    const known = state.installs[spec.name];
+    if (spec.available || (known && (known.probed || known.status))) continue;
+    state.installs[spec.name] = { ...(known || {}), probed: true };
+    try {
+      const data = await api(`api/tools/${spec.name}/install`);
+      const timer = (known && known.timer) || null;
+      state.installs[spec.name] = { ...(data.install || {}), probed: true, timer };
+      state.tools = data.tools || state.tools;
+      if (data.install && data.install.status === "running") pollTool(spec.name);
+    } catch {
+      /* ältere API ohne Installationsendpunkt */
+    }
   }
+  render();
 }
 
-async function installEsptool() {
+async function installTool(name) {
   try {
-    const data = await api("api/tools/esptool/install", { method: "POST" });
-    state.install = { ...state.install, ...(data.install || {}), timer: null, probed: true };
+    const data = await api(`api/tools/${name}/install`, { method: "POST" });
+    state.installs[name] = { ...(data.install || {}), timer: null, probed: true };
+    state.tools = data.tools || state.tools;
     render();
-    pollInstall();
+    pollTool(name);
   } catch (err) {
     showToast(err.message);
   }
 }
 
-function pollInstall() {
-  if (state.install.timer) clearInterval(state.install.timer);
+function pollTool(name) {
+  const current = state.installs[name] || {};
+  if (current.timer) clearInterval(current.timer);
   const tick = async () => {
     try {
-      const data = await api("api/tools/esptool/install");
-      const timer = state.install.timer;
-      state.install = { ...state.install, ...(data.install || {}), timer };
+      const data = await api(`api/tools/${name}/install`);
+      const timer = (state.installs[name] || {}).timer;
+      state.installs[name] = { ...(data.install || {}), probed: true, timer };
       state.tools = data.tools || state.tools;
-      if (state.install.status !== "running") {
-        if (state.install.timer) clearInterval(state.install.timer);
-        state.install.timer = null;
+      const install = state.installs[name];
+      if (!install || install.status !== "running") {
+        if (install && install.timer) clearInterval(install.timer);
+        if (state.installs[name]) state.installs[name].timer = null;
         await loadAll(true);
-        if (state.install.status === "success") showToast("esptool installiert.");
-        else showToast(`Installation fehlgeschlagen: ${state.install.error || "unbekannt"}`);
+        if (install && install.status === "success") {
+          showToast(`${install.label || name} installiert.`);
+        } else if (install) {
+          showToast(`Installation fehlgeschlagen: ${install.error || "unbekannt"}`);
+        }
         return;
       }
       render();
     } catch (err) {
-      if (state.install.timer) clearInterval(state.install.timer);
-      state.install.timer = null;
+      const install = state.installs[name];
+      if (install && install.timer) clearInterval(install.timer);
+      if (install) install.timer = null;
       showToast(err.message);
     }
   };
   tick();
-  state.install.timer = setInterval(tick, 1500);
+  const timer = setInterval(tick, 1500);
+  state.installs[name] = { ...(state.installs[name] || {}), timer };
 }
 
 /* -------------------------------------------------------------------- Events */
@@ -1021,8 +1080,17 @@ document.addEventListener("click", async (event) => {
     case "scroll-flash":
       scrollFlash();
       break;
-    case "install-esptool":
-      installEsptool();
+    case "preset": {
+      const preset = COMMAND_PRESETS.find((item) => item.id === target.dataset.preset);
+      const field = document.querySelector('textarea[name="command"]');
+      if (preset && field) {
+        field.value = preset.command;
+        field.focus();
+      }
+      break;
+    }
+    case "install-tool":
+      installTool(target.dataset.tool);
       break;
     default:
       break;

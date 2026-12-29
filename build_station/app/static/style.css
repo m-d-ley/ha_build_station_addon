@@ -105,6 +105,8 @@ main { padding: 18px; max-width: 1120px; margin: 0 auto; display: grid; gap: 14p
 .banner button.small { flex: 0 0 auto; }
 .banner-details { margin-top: 8px; }
 .banner-details summary { cursor: pointer; font-size: .8rem; opacity: .8; }
+.presets { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0 0; }
+.presets-label { font-size: .78rem; opacity: .7; }
 .banner-log {
   margin: 6px 0 0;
   padding: 8px 10px;
