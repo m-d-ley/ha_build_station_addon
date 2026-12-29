@@ -233,7 +233,8 @@ from pathlib import Path
 
 target = Path(sys.argv[1])
 (target / "bin").mkdir(parents=True, exist_ok=True)
-cli = target / "bin" / "esptool"
+name = sys.argv[2] if len(sys.argv) > 2 else "esptool"
+cli = target / "bin" / ("pio" if name == "platformio" else "esptool")
 cli.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
 cli.chmod(0o755)
 print("Successfully installed esptool-4.8.1")
@@ -241,8 +242,8 @@ print("Successfully installed esptool-4.8.1")
                 encoding="utf-8",
             )
             original_commands = web_module.install_commands
-            web_module.install_commands = lambda settings, target: [
-                [sys.executable, str(fake_installer), target]
+            web_module.install_commands = lambda settings, target, tool="esptool": [
+                [sys.executable, str(fake_installer), target, tool]
             ]
             try:
                 code, raw, _ = request(base, "/api/tools/esptool/install", method="POST")
@@ -284,8 +285,35 @@ print("Successfully installed esptool-4.8.1")
                     jobs_payload["settings"].get("auto_install_flash_tools") is True,
                     "Option erscheint in den Einstellungen",
                 )
+                check(
+                    jobs_payload["settings"].get("default_build_command", "").startswith("pio run"),
+                    "Standard-Build-Befehl wird geliefert",
+                )
+                names = [item["name"] for item in jobs_payload["tools"]["installable"]]
+                check(names == ["esptool", "platformio"], f"Werkzeugliste ({names})")
+
             finally:
                 web_module.install_commands = original_commands
+
+            print("\n[6b] PlatformIO nachinstallieren")
+            # Installer erneut faken (der finally-Block oben hat zurückgesetzt)
+            web_module.install_commands = lambda settings, target, tool="esptool": [
+                [sys.executable, str(fake_installer), target, tool]
+            ]
+            code, raw, _ = request(base, "/api/tools/platformio/install", method="POST")
+            check(code == 202, f"Installation gestartet (ist {code})")
+            payload = {}
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                code, raw, _ = request(base, "/api/tools/platformio/install")
+                payload = as_json(raw)
+                if payload["install"]["status"] != "running":
+                    break
+                time.sleep(0.1)
+            check(payload["install"]["status"] == "success", "PlatformIO installiert")
+            check(payload["tools"]["platformio"] is True, "pio danach erkannt")
+            code, raw, _ = request(base, "/api/tools/unbekannt/install")
+            check(code == 404, f"unbekanntes Werkzeug 404 (ist {code})")
 
             print("\n[7] Fehlerfälle")
             code, raw, _ = request(base, "/api/gibt-es-nicht")

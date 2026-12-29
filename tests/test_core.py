@@ -121,6 +121,12 @@ def main() -> int:
         )
         settings.ensure_dirs()
 
+        default_cmd = validate_job(base_job(command=""), settings)
+        check(
+            default_cmd["command"].startswith("pio run"),
+            f"leerer Befehl bekommt den Standard ({default_cmd['command'][:20]}…)",
+        )
+
         job = validate_job(base_job(name="  Werkstatt  "), settings)
         check(job["name"] == "Werkstatt", "Name getrimmt")
         check(job["flash"]["offset"] == "0x0", "Standard-Offset 0x0")
@@ -146,7 +152,6 @@ def main() -> int:
         cases = [
             (base_job(name=""), "leerer Name"),
             (base_job(source_url=""), "leere Quelle"),
-            (base_job(command=""), "leerer Befehl"),
             (base_job(builder="docker"), "Docker ohne Image"),
             (base_job(subdir="../etc"), "Pfad-Ausbruch beim Unterverzeichnis"),
             (base_job(timeout=5), "Timeout zu klein"),

@@ -17,6 +17,7 @@ SUITES = (
     "test_build.py",
     "test_flash.py",
     "test_api.py",
+    "test_toolchain.py",
 )
 
 

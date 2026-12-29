@@ -61,7 +61,11 @@ def flash_run_script(target: str) -> str:
     raw = "\n".join(collected)
     script = raw[len("RUN ") :]
     script = script.replace("\\\n", " ")
-    return script.replace("/opt/flashtools", target)
+    return (
+        script.replace("/opt/flashtools", target)
+        .replace("/opt/pio", target + "-pio")
+        .replace("/usr/local/bin", target + "-bin")
+    )
 
 
 def run_case(
@@ -106,6 +110,9 @@ def main() -> int:
     )
     check("ARG INSTALL_FLASH_TOOLS=1" in text, "Notausgang dokumentiert")
     check("--only-binary=:all:" in text, "Wheels werden zuerst versucht")
+    check("platformio" in text, "PlatformIO wird mitinstalliert")
+    check("ln -sf" in text, "pio wird auf den PATH verlinkt")
+    check("PLATFORMIO_CORE_DIR" in text, "PlatformIO-Cache liegt auf /data")
     check("PYTHONPATH=/opt/flashtools" in text, "PYTHONPATH gesetzt")
 
     print("\n[2] Erfolgsfall: Wheels verfügbar")
@@ -113,13 +120,13 @@ def main() -> int:
     check(code == 0, f"Exit-Code 0 (ist {code})")
     check("installiert (Wheels)" in output, "Wheel-Installation gemeldet")
     check("--only-binary=:all:" in log, "erster Versuch nutzt nur Wheels")
-    check(log.count("fake-pip called") == 1, "kein zweiter Versuch nötig")
+    check(log.count("--only-binary=:all:") == 2, "beide Werkzeuge nur über Wheels")
 
     print("\n[3] Fallback: Quelltext")
     code, output, log = run_case("", wheels="fail", source="ok")
     check(code == 0, f"Exit-Code 0 (ist {code})")
     check("installiert (Quelltext)" in output, "Quelltext-Installation gemeldet")
-    check(log.count("fake-pip called") == 2, "beide Versuche unternommen")
+    check(log.count("fake-pip called") == 4, "Quelltext-Fallback für beide Werkzeuge")
 
     print("\n[4] Beide Versuche scheitern – Build darf NICHT abbrechen")
     code, output, log = run_case("", wheels="fail", source="fail")
