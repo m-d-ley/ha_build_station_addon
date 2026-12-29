@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build Station</title>
+  <!-- BASE wird serverseitig gesetzt, damit auch der Ingress-Pfad funktioniert -->
+  <base href="{{BASE}}">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <h1>Build Station</h1>
+      <span class="version" id="version"></span>
+    </div>
+    <div class="actions">
+      <button class="ghost" id="btn-refresh" title="Aktualisieren">Aktualisieren</button>
+      <button class="primary" id="btn-new">Neuer Job</button>
+    </div>
+  </header>
+
+  <p class="banner hidden" id="banner" role="status"></p>
+
+  <main id="view" aria-live="polite"></main>
+
+  <footer class="foot">
+    <span id="foot-tools"></span>
+  </footer>
+
+  <div class="toast hidden" id="toast" role="alert"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
