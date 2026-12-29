@@ -235,6 +235,12 @@ function renderBanner() {
           `<pre class="banner-log">${esc(String(install.log).slice(-4000))}</pre></details>`;
       }
     }
+    const core = (state.tools.platformio_core || {});
+    if (state.tools.platformio && core.reset_hint) {
+      notes.push(`PlatformIO: ${core.reset_hint}`);
+      action +=
+        '<button class="small" data-action="reset-pio">PlatformIO-Daten zurücksetzen</button>';
+    }
     if (!state.tools.serial_ports.length) {
       notes.push("Kein serielles Gerät gefunden (USB-Kabel/Adapter prüfen).");
     }
@@ -1012,6 +1018,24 @@ async function installTool(name) {
   }
 }
 
+async function resetPlatformio() {
+  const ask =
+    typeof window !== "undefined" && typeof window.confirm === "function"
+      ? window.confirm(
+          "PlatformIO-Daten löschen? Plattformen und Toolchains werden beim nächsten Build neu geladen (dauert einige Minuten)."
+        )
+      : true;
+  if (!ask) return;
+  try {
+    const data = await api("api/tools/platformio/reset", { method: "POST" });
+    state.tools = data.tools || state.tools;
+    showToast("PlatformIO-Daten gelöscht – der nächste Build lädt sie neu.");
+    render();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
 function pollTool(name) {
   const current = state.installs[name] || {};
   if (current.timer) clearInterval(current.timer);
@@ -1118,6 +1142,9 @@ document.addEventListener("click", async (event) => {
       }
       break;
     }
+    case "reset-pio":
+      resetPlatformio();
+      break;
     case "reload":
       state.loaded = false;
       renderLoading();
