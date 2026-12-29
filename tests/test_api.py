@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "build_station"))
 
 from app.builder import BuildManager  # noqa: E402
-from app.core import Settings  # noqa: E402
+from app.core import VERSION, Settings  # noqa: E402
 from app.flasher import FlashManager  # noqa: E402
 from app.web import Api, make_server  # noqa: E402
 
@@ -115,7 +115,7 @@ def main() -> int:
             code, raw, _ = request(base, "/api/health")
             payload = as_json(raw)
             check(code == 200 and payload["status"] == "ok", "Health antwortet ok")
-            check(payload["version"] == "1.0.0", "Version in der Antwort")
+            check(payload["version"] == VERSION, f"Version in der Antwort ({payload['version']})")
 
             code, raw, headers = request(base, "/")
             html = raw.decode("utf-8")
