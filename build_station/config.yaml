@@ -1,10 +1,10 @@
 name: Build Station
-version: "1.0.0"
+version: "1.0.1"
 slug: build_station
 description: >-
   Kompiliert Projekte aus Git, Archiven oder lokalen Ordnern und legt die Ausgabe
   lokal ab. Fertige Binaries lassen sich direkt über die Weboberfläche flashen.
-url: https://github.com/your-github-handle/build_station
+url: https://github.com/m-d-ley/ha_build_station_addon
 arch:
   - aarch64
   - amd64
