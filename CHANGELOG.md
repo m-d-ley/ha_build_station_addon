@@ -4,6 +4,33 @@ Alle nennenswerten Änderungen an diesem Add-on. Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.6] - 2026-12-29
+
+### Behoben
+
+- **PlatformIO-Builds scheiterten mit `not found` (Error 127).** Im Log standen
+  `sh: xtensa-esp32-elf-g++: not found` und `sh: .../tool-esptool/esptool: not found`, obwohl die
+  Pakete heruntergeladen waren. Ursache: Das Image basierte auf **Alpine (musl)**, PlatformIO liefert
+  seine Toolchains aber als **glibc**-Binaries – ohne passenden Loader meldet die Shell „not found“.
+  Die Basis ist jetzt `python:3.12-slim-bookworm` (Debian, glibc). git, Node.js, gcc/g++ kommen per
+  apt, die Docker-CLI als statisches Binary aus `docker:27-cli`.
+- **Die Oberfläche blieb beim ersten Öffnen leer** und füllte sich erst, wenn das Home-Assistant-Menü
+  erneut aufgerufen wurde. Der Ingress-Rahmen ist beim ersten Aufruf oft noch nicht bereit; die
+  Ansicht lädt jetzt mit Wiederholung (300 ms bis 4 s), zeigt einen Ladehinweis statt einer leeren
+  Seite und fragt beim Sichtbarwerden des Tabs nach (`visibilitychange`, `pageshow`, `focus`).
+  Zusätzlich: `fetch` ohne Cache, „Erneut versuchen" bei endgültigem Fehlschlag.
+
+### Hinzugefügt
+
+- `tests/ui_retry_check.js` + `tests/test_ui.py`: führen `app.js` in einer Minimal-DOM aus,
+  lassen die ersten zwei API-Aufrufe scheitern und prüfen, dass sich die Liste danach ohne
+  Nutzeraktion füllt.
+
+### Hinweis
+
+- Das Image wird durch Debian größer (rund 100–150 MB), dafür laufen die PlatformIO-Toolchains.
+  `armv7` bleibt unterstützt (`python:3.12-slim-bookworm` gibt es für arm64, amd64 und arm/v7).
+
 ## [1.0.5] - 2026-12-29
 
 ### Behoben

@@ -198,6 +198,13 @@ build_station/
     └── static/          # Oberfläche (Vanilla JS, kein Build-Schritt)
 ```
 
+## Basis-Image
+
+Das Add-on basiert auf `python:3.12-slim-bookworm` (**Debian/glibc**). Das ist keine Geschmacksfrage:
+PlatformIO lädt seine Toolchains (`xtensa-esp32-elf-g++`, `tool-esptool`) als glibc-Binaries herunter.
+Auf Alpine (musl) fehlt deren Loader – die Shell meldet dann `not found` (Error 127), obwohl die
+Dateien vorhanden sind. Alpine-Images sind kleiner, können PlatformIO aber nicht ausführen.
+
 ## Build-Befehl
 
 Das Feld ist vorbelegt mit
