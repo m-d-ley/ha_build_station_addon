@@ -237,7 +237,9 @@ Wichtig für eigene Befehle: Das Add-on legt `/opt/flashtools/bin`, `/opt/pio/bi
 
 Die Platformdaten in `/data/platformio` passen nicht zur installierten PlatformIO-Version – typisch
 nach einem Wechsel der Basis (Alpine → Debian) oder nach einem abgebrochenen Download. Im Banner
-steht dann ein Hinweis mit dem Knopf **„PlatformIO-Daten zurücksetzen"**; alternativ
+steht dann ein Hinweis, und zurücksetzen lässt sich der Cache an zwei Stellen: über den Knopf
+**„PlatformIO-Daten zurücksetzen"** in der Karte **Wartung** am Ende der Startseite oder über
+**„PlatformIO zurücksetzen"** in der Fußzeile (auch in Detail- und Log-Ansicht sichtbar). Alternativ
 `POST /api/tools/platformio/reset`. Gelöscht werden nur `platforms`, `packages`, `.cache` und `lock`
 innerhalb von `/data` – der nächste Build lädt sie neu (dauert einige Minuten).
 
