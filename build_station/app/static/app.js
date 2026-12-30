@@ -280,7 +280,31 @@ function renderTools() {
       );
     }
   }
+  if (state.tools.platformio) {
+    parts.push('<button class="small" data-action="reset-pio">PlatformIO zurücksetzen</button>');
+  }
   $("foot-tools").innerHTML = parts.join(" · ");
+}
+
+function renderMaintenance() {
+  if (!state.tools || !state.tools.platformio) return "";
+  const core = state.tools.platformio_core || {};
+  const version = core.version || "unbekannt";
+  const cached = core.cached_version || (core.has_data ? "ohne Vermerk" : "–");
+  return `
+    <section class="card maintenance">
+      <h2>Wartung</h2>
+      <p class="hint">
+        PlatformIO ${esc(version)} · Daten in <code>${esc(core.core_dir || "")}</code>
+        (Vermerk: ${esc(cached)})
+      </p>
+      ${core.reset_hint ? `<p class="hint">${esc(core.reset_hint)}</p>` : ""}
+      <p class="hint">
+        Zurücksetzen löscht Plattformen und Toolchains in diesem Ordner; der nächste Build lädt sie
+        neu (dauert einige Minuten, braucht Netz).
+      </p>
+      <p><button class="small" data-action="reset-pio">PlatformIO-Daten zurücksetzen</button></p>
+    </section>`;
 }
 
 function renderList() {
@@ -336,7 +360,7 @@ function renderList() {
     })
     .join("");
 
-  return `<div class="jobs">${cards}</div>`;
+  return `<div class="jobs">${cards}</div>${renderMaintenance()}`;
 }
 
 function renderForm() {
