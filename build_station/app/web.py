@@ -26,7 +26,7 @@ from .core import (
 )
 from .flasher import (
     FlashManager,
-    device_available,
+    device_status,
     esptool_diagnostics,
     resolve_esptool,
     resolve_platformio,
@@ -239,8 +239,23 @@ class Api:
                 }
                 for name, spec in TOOL_SPECS.items()
             ],
-            "serial_ports": self.flasher.list_ports(),
+            "serial_ports": self._ports_payload(),
         }
+
+    def _ports_payload(self) -> list[dict[str, Any]]:
+        """Portliste mit Zustand – wird von /api/jobs und /api/flash/ports genutzt."""
+        payload = []
+        for port in self.flasher.list_ports():
+            status = device_status(port["device"])
+            payload.append(
+                {
+                    **port,
+                    "exists": status["exists"],
+                    "writable": status["writable"],
+                    "problem": status["problem"],
+                }
+            )
+        return payload
 
     def _platformio_versions(self) -> tuple[str | None, str | None]:
         """Installierte Core-Version und die, die den Cache geschrieben hat."""
@@ -502,12 +517,7 @@ class Api:
         return 200, {"artifacts": self.manager.artifacts(run.job_id, run_id)}
 
     def flash_ports(self, *, query, body) -> tuple[int, Any]:
-        ports = self.flasher.list_ports()
-        return 200, {
-            "ports": [
-                {**port, "writable": device_available(port["device"])} for port in ports
-            ]
-        }
+        return 200, {"ports": self._ports_payload()}
 
     def flash_run(self, *, query, body, run_id: str) -> tuple[int, Any]:
         run = self._run_or_404(run_id)

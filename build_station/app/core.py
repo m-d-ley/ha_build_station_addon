@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 APP_NAME = "Build Station"
-VERSION = "1.0.7"
+VERSION = "1.0.10"
 
 # Standard-Befehl, wenn im Formular keiner angegeben wird: PlatformIO-Projekt
 # bauen und die Firmware in den Ausgabeordner kopieren.

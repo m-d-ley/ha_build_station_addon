@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import threading
 import time
@@ -346,14 +347,18 @@ class BuildManager:
             log = (run.run_dir / "build.log").read_text(encoding="utf-8", errors="replace")
         except OSError:
             return message
-        if "KeyError: 'tool-" in log or "KeyError: \"tool-" in log:
+        match = re.search(r"KeyError: [\"']([^\"']+)[\"']", log)
+        if match and match.group(1).startswith("tool-"):
+            package = match.group(1)
             return (
                 message
-                + " Die PlatformIO-Daten in "
-                + str(self.settings.platformio_core_dir)
-                + " passen nicht zur installierten Version – über "
-                + "in der Oberfläche unten unter „Wartung“ über „PlatformIO-Daten "
-                + "zurücksetzen“ neu laden lassen."
+                + f" Das Projekt fordert das PlatformIO-Paket „{package}“ an, die installierte "
+                + "Platform kennt diesen Namen aber nicht – PlatformIO hat die Pakete umbenannt "
+                + "(u. a. tool-esptoolpy → tool-esptool). Ursache ist ein fest verdrahteter "
+                + "Paketname in einem Projekt-Script (meist unter extra_scripts). Lösung: im "
+                + "Projekt beide Namen abfragen oder die Platform in platformio.ini festlegen, "
+                + "z. B. „platform = espressif32 @ 7.1.3“. Ein Zurücksetzen des "
+                + "PlatformIO-Caches hilft hier nicht."
             )
         return message
 

@@ -475,3 +475,27 @@ def top_level(args: list[str], *extra: str) -> list[str]:
 def device_available(path: str) -> bool:
     """Kleiner Helfer für die API: Gerätedatei vorhanden und zugreifbar?"""
     return os.path.exists(path) and os.access(path, os.R_OK | os.W_OK)
+
+
+def device_status(path: str) -> dict[str, bool | str | None]:
+    """Zustand einer Gerätedatei – getrennt nach vorhanden/lesbar/schreibbar.
+
+    Wichtig für die Oberfläche: "nicht schreibbar" heißt nicht "nicht nutzbar".
+    Häufigste Ursachen sind fehlende Rechte im Container oder ein Gerät, das ein
+    anderer Prozess hält. Die Auswahl bleibt deshalb immer möglich.
+    """
+    exists = os.path.exists(path)
+    readable = exists and os.access(path, os.R_OK)
+    writable = exists and os.access(path, os.W_OK)
+    problem = None
+    if not exists:
+        problem = "im Container nicht vorhanden"
+    elif not writable:
+        problem = "keine Schreibrechte im Container"
+    return {
+        "device": path,
+        "exists": exists,
+        "readable": readable,
+        "writable": writable,
+        "problem": problem,
+    }
