@@ -243,6 +243,34 @@ steht dann ein Hinweis, und zurücksetzen lässt sich der Cache an zwei Stellen:
 `POST /api/tools/platformio/reset`. Gelöscht werden nur `platforms`, `packages`, `.cache` und `lock`
 innerhalb von `/data` – der nächste Build lädt sie neu (dauert einige Minuten).
 
+**`KeyError: 'tool-esptoolpy'` in Projekt-Scripts**
+
+Fragt ein `extra_scripts`-Script ein PlatformIO-Paket fest ab, bricht der Build, sobald die
+installierte Platform den Namen nicht mehr kennt. Konkret:
+
+| Platform-Version | Upload-Werkzeug | Toolchain |
+| --- | --- | --- |
+| espressif32 9.x | `tool-esptool` (`esptool`-Binary) | `toolchain-xtensa-esp-elf` |
+| espressif32 7.x | `tool-esptoolpy` (`esptool.py`) | `toolchain-xtensa-esp32` |
+
+`platform = espressif32` ohne Version zeigt auf 9.x – ein Script mit
+`platform.get_package_dir("tool-esptoolpy")` scheitert dort mit `KeyError`. Zwei Auswege:
+
+1. **Projekt anpassen** (empfohlen): beide Namen probieren und `esptool.py` bzw. das `esptool`-Binary
+   verwenden – so läuft es unter 7.x und 9.x.
+2. **Platform festlegen**: `platform = espressif32 @ 7.1.3` in `platformio.ini`.
+
+Ein Zurücksetzen der PlatformIO-Daten hilft in diesem Fall **nicht** – der Cache ist in Ordnung.
+
+**Gerät wird als „nicht beschreibbar" angezeigt**
+
+Die Meldung nennt den Grund: „im Container nicht vorhanden" oder „keine Schreibrechte im Container".
+Beides verhindert das Flashen nicht – die Auswahl ist immer möglich, und falls es doch klemmt, steht
+die genaue Fehlermeldung (z. B. `could not open port … Permission denied`) im Flash-Log. Häufigste
+Ursache in Home Assistant: ein anderes Add-on (ESPHome o. ä.) hält den Port bereits – serielle Geräte
+lassen sich nur von einem Prozess gleichzeitig öffnen. Für Geräte, die nicht in der Liste stehen,
+gibt es im Formular das Feld **„Eigener Pfad"** (`/dev/ttyUSB0`, `/dev/serial/by-id/…`).
+
 **„esptool nicht verfügbar"**
 
 Ab 1.0.4 installiert das Add-on esptool beim Start selbst nach, wenn es im Image fehlt. Im Log steht

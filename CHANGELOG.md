@@ -4,6 +4,51 @@ Alle nennenswerten Änderungen an diesem Add-on. Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.0.10] - 2026-12-30
+
+### Behoben
+
+- **Alle Geräte wurden als „nicht beschreibbar" angezeigt.** Die Portliste im Job-Formular kam aus
+  `/api/jobs`, dort fehlte das Feld `writable`. Der Ausdruck `port.writable ? "" : " (nicht
+  beschreibbar)"` stufte damit jedes Gerät als nicht beschreibbar ein – unabhängig von den echten
+  Rechten. Beide Endpunkte (`/api/jobs`, `/api/flash/ports`) liefern jetzt denselben Zustand, und
+  die Oberfläche warnt nur bei einer ausdrücklichen Absage.
+- **Zustand statt Ja/Nein.** `device_status()` unterscheidet „im Container nicht vorhanden" und
+  „keine Schreibrechte im Container"; die Auswahl bleibt in beiden Fällen möglich, der Fehler zeigt
+  sich dann beim Flashen im Log.
+
+### Hinzugefügt
+
+- Feld **„Eigener Pfad"** neben der Portauswahl: ein Gerät, das nicht in der Liste auftaucht (z. B.
+  `/dev/ttyUSB0` hinter einem Hub), lässt sich direkt eintragen.
+- Tests: `device_status` (vorhanden/fehlend), Portzustand in `/api/jobs` und ein UI-Test, der
+  sicherstellt, dass Geräte ohne Problem nicht mehr fälschlich markiert werden.
+
+## [1.0.9] - 2026-12-30
+
+### Behoben
+
+- **Falsche Diagnose bei `KeyError: 'tool-…'`.** Der Hinweis schob es auf einen unpassenden
+  PlatformIO-Cache und riet zum Zurücksetzen – das konnte nicht helfen. Tatsächlich fordert ein
+  Projekt-Script ein Paket an, das die installierte Platform nicht (mehr) kennt: espressif32 9.x
+  führt das Upload-Werkzeug als `tool-esptool`, 7.x als `tool-esptoolpy`. Die Fehlermeldung nennt
+  jetzt den Paketnamen, den Ort (`extra_scripts`), die Lösung (beide Namen abfragen oder Platform
+  pinnen) und stellt klar, dass ein Cache-Reset hier nichts ändert.
+- **Versionsnummer stand seit 1.0.8 fälschlich auf 1.0.7.** Der Versionssprung war beim Bau von
+  1.0.8 nicht mitgeschrieben worden; `config.yaml`, `pyproject.toml` und `VERSION` stimmen jetzt.
+  Die Funktionen von 1.0.8 (Wartungskarte, korrigierte Vermerk-Erkennung) waren enthalten.
+
+## [1.0.8] - 2026-12-30
+
+### Behoben
+
+- **Der Knopf „PlatformIO-Daten zurücksetzen" erschien nie.** Die Startlogik aus 1.0.7 schrieb die
+  Core-Version nach `/data/platformio/.build_station_core`, bevor die Oberfläche den Zustand
+  abfragte – alte Daten sahen dadurch wie passende aus. Der Vermerk wird nur noch bei leerem Cache
+  geschrieben.
+- **Kein fester Ort zum Zurücksetzen.** Neue Karte **Wartung** am Ende der Startseite (Version,
+  Datenverzeichnis, Vermerk, Knopf) und „PlatformIO zurücksetzen" dauerhaft in der Fußzeile.
+
 ## [1.0.7] - 2026-12-30
 
 ### Behoben
