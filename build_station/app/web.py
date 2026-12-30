@@ -264,14 +264,14 @@ class Api:
         installed, cached = self._platformio_versions()
         has_data = any((core / name).exists() for name in ("platforms", "packages"))
         hint = None
-        if installed is None:
-            hint = None
-        elif has_data and cached is None:
+        if has_data and cached is None:
+            # Daten ohne Vermerk stammen aus einer früheren Version (oder aus
+            # einem Abbruch) – dann passen sie nicht sicher zum Core.
             hint = (
-                "PlatformIO-Daten liegen aus einer früheren Version vor. Passt der Build nicht "
-                "(z. B. KeyError 'tool-esptoolpy'), Daten zurücksetzen."
+                "PlatformIO-Daten liegen ohne Versionsvermerk vor (frühere Version oder "
+                "abgebrochener Download)."
             )
-        elif cached is not None and installed != cached:
+        elif cached is not None and installed is not None and installed != cached:
             hint = f"PlatformIO-Daten stammen von Version {cached}, installiert ist {installed}."
         return {
             "core_dir": str(core),
@@ -280,6 +280,24 @@ class Api:
             "has_data": has_data,
             "reset_hint": hint,
         }
+
+    def note_platformio_version(self) -> dict[str, Any]:
+        """Vermerkt die Core-Version – aber nur, wenn der Cache noch leer ist.
+
+        Sonst würde der Start die Herkunft alter Daten überschreiben und der
+        Hinweis auf ein Zurücksetzen nie erscheinen.
+        """
+        core = Path(self.settings.platformio_core_dir)
+        installed, _cached = self._platformio_versions()
+        info = self._platformio_core_info()
+        if not info["has_data"] and installed:
+            try:
+                core.mkdir(parents=True, exist_ok=True)
+                (core / ".build_station_core").write_text(installed, encoding="utf-8")
+            except OSError as err:  # pragma: no cover - nur ohne Schreibrechte
+                _LOGGER.debug("PlatformIO-Version nicht notierbar: %s", err)
+            info = self._platformio_core_info()
+        return info
 
     def reset_platformio(self, *, query, body) -> tuple[int, Any]:
         """Löscht nur den PlatformIO-Cache (Plattformen, Pakete) unterhalb von /data."""
@@ -734,19 +752,12 @@ def main() -> int:
     )
     _LOGGER.debug("Flash-Diagnose: %s", esptool_diagnostics(settings))
     if resolve_platformio(settings) is not None:
-        installed, cached = api._platformio_versions()
-        core = Path(settings.platformio_core_dir)
-        try:
-            core.mkdir(parents=True, exist_ok=True)
-            (core / ".build_station_core").write_text(installed or "unbekannt", encoding="utf-8")
-        except OSError as err:  # pragma: no cover - nur ohne Schreibrechte
-            _LOGGER.debug("PlatformIO-Version nicht notierbar: %s", err)
-        if installed and cached and cached != installed:
+        info = api.note_platformio_version()
+        if info.get("reset_hint"):
             _LOGGER.warning(
-                "PlatformIO %s nutzt Daten von %s – bei Fehlern (KeyError 'tool-…') "
-                "die PlatformIO-Daten in der Oberfläche zurücksetzen",
-                installed,
-                cached,
+                "%s – PlatformIO-Daten in der Oberfläche zurücksetzen, "
+                "der nächste Build lädt sie neu.",
+                info["reset_hint"],
             )
 
     if settings.auto_install_flash_tools:

@@ -352,7 +352,8 @@ class BuildManager:
                 + " Die PlatformIO-Daten in "
                 + str(self.settings.platformio_core_dir)
                 + " passen nicht zur installierten Version – über "
-                + "„PlatformIO-Daten zurücksetzen“ neu laden lassen."
+                + "in der Oberfläche unten unter „Wartung“ über „PlatformIO-Daten "
+                + "zurücksetzen“ neu laden lassen."
             )
         return message
 
