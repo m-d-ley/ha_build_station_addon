@@ -151,10 +151,10 @@ def main() -> int:
         run2 = manager2.wait(manager2.start(job2.id), timeout=30)
         print("\n[4] Fehlerbild KeyError nennt die Ursache")
         check(run2.status == "failed", f"Lauf schlägt fehl (ist {run2.status})")
-        check(
-            "zurücksetzen" in (run2.error or ""),
-            f"Hinweis auf das Zurücksetzen ({run2.error})",
-        )
+        error2 = run2.error or ""
+        check("tool-esptoolpy" in error2, f"Paketname genannt ({error2[:60]}…)")
+        check("platformio.ini" in error2, "Loesung fuer das Projekt genannt")
+        check("Caches hilft hier nicht" in error2, "falscher Rat (Cache) ausgeschlossen")
 
     print("\n=====================================")
     if FAILS:

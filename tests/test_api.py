@@ -316,6 +316,17 @@ print("Successfully installed esptool-4.8.1")
             code, raw, _ = request(base, "/api/tools/unbekannt/install")
             check(code == 404, f"unbekanntes Werkzeug 404 (ist {code})")
 
+            print("\n[6b2] Portliste enthält den Gerätezustand")
+            dev = tmp / "dev" / "ttyUSB9"
+            dev.write_text("", encoding="utf-8")
+            code, raw, _ = request(base, "/api/jobs")
+            ports = as_json(raw)["tools"]["serial_ports"]
+            entry = next((p for p in ports if p["device"].endswith("ttyUSB9")), None)
+            check(entry is not None, f"Testgeraet in der Liste ({[p['device'] for p in ports]})")
+            if entry:
+                check(entry.get("writable") is True, "writable ist gesetzt (nicht undefined)")
+                check("exists" in entry and "problem" in entry, "Zustandsfelder vorhanden")
+
             print("\n[6c] PlatformIO-Daten zurücksetzen")
             core = tmp / "data" / "platformio"
             (core / "platforms" / "espressif32").mkdir(parents=True, exist_ok=True)

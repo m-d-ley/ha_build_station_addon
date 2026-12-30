@@ -343,6 +343,23 @@ print("Hash of data verified.")
             os.environ["PATH"] = old_path
             os.environ.pop("FAKE_ESPTOOL_LOG", None)
 
+    print("\n[11] Gerätezustand")
+    from app.flasher import device_status
+
+    with tempfile.TemporaryDirectory() as dev_tmp:
+        existing = Path(dev_tmp) / "ttyUSB0"
+        existing.write_text("", encoding="utf-8")
+        state_ok = device_status(str(existing))
+        check(state_ok["exists"] and state_ok["writable"], "vorhandene Datei ist schreibbar")
+        check(state_ok["problem"] is None, "kein Problem gemeldet")
+
+        missing = device_status(str(Path(dev_tmp) / "gibt-es-nicht"))
+        check(missing["exists"] is False, "fehlendes Gerät erkannt")
+        check(
+            missing["problem"] == "im Container nicht vorhanden",
+            f"Grund genannt ({missing['problem']})",
+        )
+
     print("\n=====================================")
     if FAILS:
         print(f"{len(FAILS)} Test(s) fehlgeschlagen:")

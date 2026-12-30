@@ -52,7 +52,10 @@ const payload = {
       reset_hint: "PlatformIO-Daten liegen ohne Versionsvermerk vor.",
     },
     installable: [],
-    serial_ports: [],
+    serial_ports: [
+      { device: "/dev/ttyUSB0", label: "ttyUSB0", exists: true, writable: true, problem: null },
+      { device: "/dev/ttyS0", label: "ttyS0", exists: false, writable: false, problem: "im Container nicht vorhanden" },
+    ],
   },
 };
 
@@ -103,10 +106,20 @@ setTimeout(() => {
   const okVersion = elements["version"].textContent === "v1.0.6";
   const okReset =
     html.includes("PlatformIO-Daten zurücksetzen") && html.includes("Wartung");
+
+  /* Formular öffnen: Geräte ohne Problem dürfen NICHT als "nicht beschreibbar" erscheinen. */
+  sandbox.openForm(null);
+  const formHtml = elements["view"].innerHTML;
+  const okPorts =
+    formHtml.includes("/dev/ttyUSB0") &&
+    !formHtml.includes("/dev/ttyUSB0 (nicht") &&
+    formHtml.includes("im Container nicht vorhanden");
+  console.log(`  ${okPorts ? "ok  " : "FAIL"} Portliste ohne falsche Warnung`);
+  if (!okPorts) process.exitCode = 1;
   console.log(`  ${okReset ? "ok  " : "FAIL"} Zurücksetzen ist auf der Startseite erreichbar`);
   if (!okReset) process.exitCode = 1;
   console.log(`  ${okRetry ? "ok  " : "FAIL"} Wiederholung nach Fehlversuch (${calls} Abrufe)`);
   console.log(`  ${okVersion ? "ok  " : "FAIL"} Version gesetzt (${elements["version"].textContent})`);
   console.log(`  ${okRender ? "ok  " : "FAIL"} Liste gerendert (${html.length} Zeichen)`);
-  process.exit(okRender && okRetry && okVersion && okReset ? 0 : 1);
+  process.exit(okRender && okRetry && okVersion && okReset && okPorts ? 0 : 1);
 }, 2500);
