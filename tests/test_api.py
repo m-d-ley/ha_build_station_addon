@@ -345,6 +345,39 @@ print("Successfully installed esptool-4.8.1")
             finally:
                 settings.platformio_core_dir = saved
 
+            print("\n[6d] Versionsvermerk überschreibt alte Daten nicht")
+            original_versions = api._platformio_versions
+            api._platformio_versions = lambda: ("6.1.16", None)
+            try:
+                (core / "platforms" / "espressif32").mkdir(parents=True, exist_ok=True)
+                info = api._platformio_core_info()
+                check(info["reset_hint"] is not None, "Hinweis bei Daten ohne Vermerk")
+
+                api.note_platformio_version()
+                check(
+                    not (core / ".build_station_core").exists(),
+                    "Start schreibt keinen Vermerk über fremde Daten",
+                )
+                check(
+                    api._platformio_core_info()["reset_hint"] is not None,
+                    "Hinweis bleibt nach dem Start erhalten",
+                )
+
+                import shutil as _shutil
+
+                _shutil.rmtree(core / "platforms", ignore_errors=True)
+                api.note_platformio_version()
+                check(
+                    (core / ".build_station_core").read_text(encoding="utf-8") == "6.1.16",
+                    "leerer Cache wird mit der Version vermerkt",
+                )
+                check(
+                    api._platformio_core_info()["reset_hint"] is None,
+                    "kein Hinweis bei passendem, leerem Cache",
+                )
+            finally:
+                api._platformio_versions = original_versions
+
             print("\n[7] Fehlerfälle")
             code, raw, _ = request(base, "/api/gibt-es-nicht")
             check(code == 404, f"unbekannter Endpunkt 404 (ist {code})")

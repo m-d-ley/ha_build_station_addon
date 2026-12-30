@@ -44,6 +44,13 @@ const payload = {
     esptool_command: "/opt/flashtools/bin/esptool",
     platformio: true,
     platformio_command: "/opt/pio/bin/pio",
+    platformio_core: {
+      core_dir: "/data/platformio",
+      version: "6.1.16",
+      cached_version: null,
+      has_data: true,
+      reset_hint: "PlatformIO-Daten liegen ohne Versionsvermerk vor.",
+    },
     installable: [],
     serial_ports: [],
   },
@@ -94,8 +101,12 @@ setTimeout(() => {
   const okRender = html.includes("n2k_mqtt2_gateway");
   const okRetry = calls >= 3;
   const okVersion = elements["version"].textContent === "v1.0.6";
+  const okReset =
+    html.includes("PlatformIO-Daten zurücksetzen") && html.includes("Wartung");
+  console.log(`  ${okReset ? "ok  " : "FAIL"} Zurücksetzen ist auf der Startseite erreichbar`);
+  if (!okReset) process.exitCode = 1;
   console.log(`  ${okRetry ? "ok  " : "FAIL"} Wiederholung nach Fehlversuch (${calls} Abrufe)`);
   console.log(`  ${okVersion ? "ok  " : "FAIL"} Version gesetzt (${elements["version"].textContent})`);
   console.log(`  ${okRender ? "ok  " : "FAIL"} Liste gerendert (${html.length} Zeichen)`);
-  process.exit(okRender && okRetry && okVersion ? 0 : 1);
+  process.exit(okRender && okRetry && okVersion && okReset ? 0 : 1);
 }, 2500);
