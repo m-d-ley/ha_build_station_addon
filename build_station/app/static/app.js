@@ -369,13 +369,17 @@ function renderForm() {
   const docker = form.builder === "docker";
   const ports = (state.tools && state.tools.serial_ports) || [];
   const knownPorts = ports.map((port) => port.device);
+  /* Nur eine ausdrückliche Absage der API wird angezeigt – fehlende Angaben
+     (undefined) sind kein Problem und wurden früher fälschlich als
+     "nicht beschreibbar" gerendert. */
+  const portNote = (port) => (port.problem ? ` (${port.problem})` : "");
   const portOptions = [`<option value="auto">automatisch</option>`]
     .concat(
       ports.map(
         (port) =>
           `<option value="${esc(port.device)}" ${
             form.flash.port === port.device ? "selected" : ""
-          }>${esc(port.device)}${port.writable ? "" : " (nicht beschreibbar)"}</option>`
+          }>${esc(port.device)}${esc(portNote(port))}</option>`
       )
     )
     .concat(
@@ -499,6 +503,13 @@ function renderForm() {
       <div class="grid2" style="margin-top:10px">
         <label class="field"><span>Port</span>
           <select name="port">${portOptions}</select>
+        </label>
+        <label class="field"><span>Eigener Pfad (überschreibt die Auswahl)</span>
+          <input type="text" name="port_manual" value="${esc(
+            form.flash.port && form.flash.port !== "auto" && !knownPorts.includes(form.flash.port)
+              ? form.flash.port
+              : ""
+          )}" placeholder="/dev/ttyUSB0">
         </label>
         <label class="field"><span>Artefakt (leer = automatisch)</span>
           <input type="text" name="artifact" value="${esc(
@@ -905,7 +916,7 @@ function collectForm(formEl) {
     flash: {
       enabled: checked("flash_enabled"),
       artifact: value("artifact") || "auto",
-      port: value("port") || "auto",
+      port: (value("port_manual") || "").trim() || value("port") || "auto",
       offset: value("offset") || "0x0",
       baud: Number(value("baud") || 460800),
       erase: checked("erase"),
